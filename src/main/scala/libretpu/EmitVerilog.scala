@@ -7,6 +7,7 @@ import libretpu.link.LinkPort
 import libretpu.mem.EdramController
 import libretpu.noc.Router
 import libretpu.tile.Tile
+import libretpu.top.Chip
 
 /** Emits SystemVerilog into `generated/` for the downstream ASIC/FPGA flows.
   *
@@ -33,5 +34,6 @@ object EmitVerilog extends App {
   ChiselStage.emitSystemVerilogFile(new Tile(Params.R1), args = targetArgs, firtoolOpts = firtoolOpts)
   ChiselStage.emitSystemVerilogFile(new Router(Params.R1), args = targetArgs, firtoolOpts = firtoolOpts)
   ChiselStage.emitSystemVerilogFile(new LinkPort(Params.R1), args = targetArgs, firtoolOpts = firtoolOpts)
+  ChiselStage.emitSystemVerilogFile(new Chip(Params.R1), args = targetArgs, firtoolOpts = firtoolOpts)
   println("SystemVerilog written to generated/")
 }
