@@ -3,14 +3,14 @@ Each item states what is missing and what closes it. None of the items changes t
 
 \begin{enumerate}[leftmargin=2.2em,itemsep=4pt]
   \item \textbf{Retention time above 25~$^\circ$C.} The generated eDRAM cell is characterized at 25~$^\circ$C only. Closes with a characterization of the extracted cell at the maximum operating temperature, and later with the on-chip measurement of \cref{sec:retention-test}.
-  \item \textbf{Refresh overhead at temperature.} If the retention time falls by a factor of ten, a 64-row bank that is accessed continuously spends a third of its cycles on refresh (\cref{tab:refresh}). Closes with the first item, and if needed with banks of fewer rows.
+  \item \textbf{Refresh overhead at temperature.} If the retention time falls by a factor of ten, a 64-row bank cannot sustain refresh at 50~MHz ($N_{\mathrm{int}}\le N_{\mathrm{stall}}$) and spends half its cycles on refresh at 100~MHz (\cref{tab:refresh}). Closes with the first item, and if needed with banks of fewer rows.
   \item \textbf{Cells for arithmetic.} The cell library of \Rone{} has no exclusive-or or full-adder cells, which inflates the multiplier and therefore the PE. Closes with a LibreStandardCells release that adds them and a repeat of the PE mapping.
   \item \textbf{Die size.} The area after placement and routing is not measured. Closes with the first run of the node through the Highway flow.
   \item \textbf{Link timing.} The limits of \cref{tab:linktiming} are targets. Closes with timing analysis of the placed node and with the pad class chosen at padframe generation.
   \item \textbf{Clock source.} The core clock comes from the host or from the west neighbour. A node has no oscillator of its own, so its weights are lost if no clock arrives for longer than the retention time. A later version may add an oscillator for refresh.
   \item \textbf{Link error detection.} A link has no parity or checksum. A later version may add a checksum flit at the end of each packet.
   \item \textbf{Debug outputs.} The four debug pads are driven low. Their selection is added with \reg{TILE\_CFG}.
-  \item \textbf{Two-dimensional mesh.} The routing rule, the tile index and the north and south ports are specified, but \Rone{} bonds a chain: host, west receive and east transmit. The north, south and intra-node links are realized in a later profile.
-  \item \textbf{Capacity.} A node of \Rone{} holds 512 weights. An 8-billion-parameter model needs about 8~GB of \sig{INT8} weights, which would be 15.7~million such nodes. Larger profiles depend on the two density levers of \cref{sec:area}.
+  \item \textbf{Two-dimensional mesh.} The routing rule, the tile index and the north and south ports are specified, but \Rone{} bonds a bidirectional chain: host, west and east links. The north, south and intra-node links are realized in a later profile.
+  \item \textbf{Capacity.} A node of \Rone{} holds 512 weights. An 8-billion-parameter model needs about 8~GB of \sig{INT8} weights, which would be 15.6~million such nodes. Larger profiles depend on the two density levers of \cref{sec:area}.
   \item \textbf{Efficiency with one activation vector.} The array performs $\pN$ multiply-accumulates per cycle with a single vector and $\pN^2$ with $\pN$ or more vectors in sequence. Batched operation is limited by the activation region of a bank (128 bytes). A later profile raises it with larger banks.
 \end{enumerate}

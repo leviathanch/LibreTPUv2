@@ -5,23 +5,41 @@ A tile has five parts (\cref{fig:tile}): the array of $\pN^2$ processing element
 
 \begin{figure}[htbp]
 \centering
-\begin{tikzpicture}[node distance=6mm]
-  \node[block,minimum width=46mm,minimum height=30mm] (arr) {};
-  \node[font=\small\bfseries,anchor=north] at (arr.north) {array $\pN\times\pN$};
-  \node[lab,align=left,anchor=west] at ([xshift=3mm]arr.west) {activations enter\\from the west\\partial sums flow\\from north to south};
-  \node[block,left=of arr,minimum width=26mm] (ld) {block loader};
-  \node[block,above=of ld] (xr) {activation\\registers};
-  \node[block,above=of arr] (acc) {column accumulators};
-  \node[block,right=of acc] (vpu) {vector unit};
-  \node[block,below=of vpu,minimum width=30mm] (fsm) {tile control};
-  \draw[arr] (ld) -- (arr);
-  \draw[arr] (xr) -- (ld);
-  \draw[arr] (arr.north) -- (acc.south);
-  \draw[arr] (acc) -- (vpu);
-  \draw[arr] (vpu.south) -- (fsm.north);
-  \draw[arr] (fsm.west) -| ([xshift=2mm]arr.south east) ;
+\begin{tikzpicture}[x=1cm,y=1cm]
+  % Center: Systolic array
+  \node[block,minimum width=42mm,minimum height=28mm] (arr) at (0,0) {};
+  \node[font=\small\bfseries,anchor=north] at ([yshift=-1.5mm]arr.north) {array $\pN\times\pN$};
+  \node[lab,align=center] at ([yshift=-2.5mm]arr.center) {activations: west $\to$ east\\partial sums: north $\to$ south};
+
+  % Top: Block loader (loads weights into array)
+  \node[block,minimum width=36mm] (ld) at (0,2.6) {block loader};
+
+  % Left: Activation skew registers & memory banks
+  \node[block,minimum width=28mm] (xr) at (-4.9,0) {activation\\skew registers};
+  \node[memblk,minimum width=28mm,minimum height=12mm] (mem) at (-4.9,2.6) {memory banks\\(\cref{chap:memory})};
+
+  % Bottom: Column accumulators (receive partial sums from south of array)
+  \node[block,minimum width=42mm] (acc) at (0,-2.6) {column accumulators\\($B_{\max}\times\pN$ \sig{INT32})};
+
+  % Right: Tile control and Vector unit
+  \node[block,minimum width=28mm] (fsm) at (4.7,1.2) {tile control\\(FSM)};
+  \node[block,minimum width=28mm] (vpu) at (4.7,-2.6) {vector unit\\(shift, ReLU, sat)};
+
+  % Data paths
+  \draw[tarr] (mem.east) -- node[above,lab]{weights} (ld.west);
+  \draw[tarr] (mem.south) -- node[right,lab]{activations} (xr.north);
+  \draw[arr]  (ld.south) -- node[right,lab]{$\pN^2$ weights} (arr.north);
+  \draw[arr]  (xr.east)  -- node[above,lab,yshift=1pt]{skewed $x$} (arr.west);
+  \draw[arr]  (arr.south) -- node[right,lab]{partial sums} (acc.north);
+  \draw[arr]  (acc.east) -- (vpu.west);
+  \draw[tarr] (vpu.south) -- ++(0,-0.75) -| node[below,pos=0.25,lab]{results to memory banks} ([xshift=-4mm]mem.west) -- (mem.west);
+
+  % Control paths (dashed)
+  \draw[carr] (fsm.north) |- (ld.east);
+  \draw[carr] (fsm.west)  -| ([xshift=4mm]arr.east) -- (arr.east);
+  \draw[carr] (fsm.south) -- (vpu.north);
 \end{tikzpicture}
-\caption{Tile data path. The controller sequences the loader, the array and the vector unit; the vector unit writes results to the memory banks.}
+\caption{Tile data path. Weights load from the memory banks through the block loader; skewed activations enter from the west; partial sums flow north to south into the $B_{\max}\times\pN$ column accumulators and through the vector unit back to memory. Dashed lines show control from the tile FSM.}
 \label{fig:tile}
 \end{figure}
 \FloatBarrier
@@ -54,14 +72,14 @@ Both the activation path and the partial-sum path are registered inside the PE, 
 \label{sec:dataflow}
 The array is weight-stationary. PE $(i,j)$, at row $i$ and column $j$, holds the weight $W_{k_0+i,\,j_0+j}$ of the block whose contraction rows start at $k_0$ and whose output columns start at $j_0$.
 
-For one activation vector the tile writes $x_{k_0+i}$ into the activation register of row $i$. Every cycle each row presents its activation to its PEs, and the partial sum of column $j$ accumulates the products of rows $0$ to $i$ as it moves down. After $\pN$ cycles the output of column $j$ at row $\pN-1$ holds
+For one activation vector the tile loads $x_{k_0+i}$ into the activation input register of row $i$. Because both the horizontal activation path (\sig{a\_west} to \sig{a\_east}) and the vertical partial-sum path (\sig{ps\_north} to \sig{ps\_south}) are registered inside every PE, row $i$ is skewed by $i$ cycles relative to row $0$ at the west edge of the array. With this skew, activation $x_{k_0+i}$ and the partial sum of column $j$ meet at PE $(i,j)$ on cycle $i+j$. The partial sum of column $j$ leaves row $\pN-1$ after $\pN+j$ cycles holding
 \begin{equation}
   \label{eq:block}
   s_j \;=\; \sum_{i=0}^{\pN-1} x_{k_0+i}\, W_{k_0+i,\,j_0+j}, \qquad 0\le j<\pN ,
 \end{equation}
-and the column accumulator $j$ adds $s_j$ to its running total. Repeating the sequence for consecutive blocks along the contraction dimension accumulates the complete result for outputs $j_0$ to $j_0+\pN-1$.
+and the last column ($j=\pN-1$) finishes after $2\pN-1$ cycles. To support $B$ streamed vectors per block pass, the tile holds $B_{\max}\times\pN$ column accumulators (one \sig{INT32} accumulator per vector and output column); column accumulator $(v,j)$ adds $s^{(v)}_j$ to its running total. Repeating the sequence for consecutive blocks along the contraction dimension accumulates the complete result for outputs $j_0$ to $j_0+\pN-1$.
 
-With one activation vector the array performs $\pN$ multiply-accumulates per cycle, because one row contributes per cycle. The array reaches $\pN^2$ per cycle only when at least $\pN$ activation vectors follow each other without a weight change. \Cref{sec:gem} defines how a matrix command streams several vectors per weight block.
+With one activation vector the array completes $\pN^2$ multiply-accumulates in $2\pN-1$ cycles. When $B$ activation vectors are launched back-to-back (one per cycle, pipelined through the west-edge skew registers), the array reaches $\pN^2$ multiply-accumulates per cycle in steady state. \Cref{sec:gem} defines how a matrix command streams several vectors per weight block.
 
 \section{Block loading}
 \label{sec:loader}
@@ -71,10 +89,10 @@ The activation registers of row $i$ receive $x_{k_0+i}$. With $\pN=8$ or less, t
 
 \section{Block pass timing}
 \label{sec:timing}
-One \emph{block pass} loads one weight block and streams $B$ activation vectors through it. \Cref{tab:pass} gives the cycles of a pass. The memory read latency is one cycle, which follows from the macro access time of about 1~ns (measured, \cref{tab:sources}) at clock periods of 10~ns and above.
+One \emph{block pass} loads one weight block and streams $B$ activation vectors through it in pipelined fashion (one vector launched per cycle for $\pN\le\pWB/8$, overlapping each vector's one-cycle memory read with the previous vector's launch). \Cref{tab:pass} gives the cycles of a pass for $\pN\le\pWB/8$. The memory read latency is one cycle, which follows from the macro access time of about 1~ns (measured, \cref{tab:sources}) at clock periods of 10~ns and above.
 \begin{table}[htbp]
 \centering
-\caption{Cycles of one block pass.}
+\caption{Cycles of one block pass (for $\pN\le\pWB/8$).}
 \label{tab:pass}
 \small
 \begin{tabularx}{\textwidth}{@{}lclY@{}}
@@ -82,15 +100,16 @@ One \emph{block pass} loads one weight block and streams $B$ activation vectors 
 \thd \thead{Phase} & \thead{Cycles} & \thead{R1 value} & \thead{Activity} \\
 \midrule
 Weight read & $\pN^2/(\pWB/8)$ & 2 & Read the block from the bank selected by the command. \\
-Load & 1 & 1 & Write $\pN^2$ weights into the array registers. \\
-Per vector & $B\,(1+\pN)$ & $5\,B$ & Read the vector's contraction block (1 cycle), then stream it through the array ($\pN$ cycles). \\
+Load & 1 & 1 & Write $\pN^2$ weights into the array registers; prefetch vector 0's contraction block in parallel. \\
+Stream & $B$ & $B$ & Launch one activation vector per cycle into the west-edge skew registers while prefetching the next vector. \\
+Array drain & $2\pN-2$ & 6 & Remaining cycles for the last vector to reach column $\pN-1$, row $\pN-1$ and update its accumulator. \\
 \midrule
-Total & $\dfrac{\pN^2}{\pWB/8}+1+B\,(1+\pN)$ & $3+5B$ & \\
+Total & $\dfrac{\pN^2}{\pWB/8}+B+2\pN-1$ & $9+B$ & \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-Multiply-accumulates per cycle during a pass are $\pN^2 B$ divided by the total, in the limit $\pN$; the weight read bounds the ratio for large $\pN$. Keeping the weight read no longer than the compute time requires a read bandwidth of at least $\pN$ bytes per cycle, which one 64-bit row per cycle provides up to $\pN=8$. Larger arrays need wider rows or banks that are read in parallel.
+Multiply-accumulates per cycle during a pass are $\pN^2 B$ divided by the total, approaching $\pN^2$ as $B$ grows (provided each vector's $\pN$ activation bytes fit in one memory row, i.e., $\pN\le\pWB/8$). Larger arrays need wider rows or parallel banks to sustain one vector launch per cycle and to keep the weight read short.
 
 \section{Matrix command execution}
 \label{sec:gem}
@@ -102,9 +121,9 @@ A matrix command computes, for a shard with $K$ contraction rows and $J$ output 
 The tile executes it as $K/\pN$ by $J/\pN$ block passes. For each output block it clears the column accumulators, runs the $K/\pN$ contraction blocks of that output block with accumulation enabled, applies the vector unit to each vector's $\pN$ results, and writes the results to the bank's result region. The cycle count is
 \begin{equation}
   \label{eq:gemcycles}
-  C_{\mathrm{gem}} \;=\; \frac{K}{\pN}\cdot\frac{J}{\pN}\cdot\Bigl(\frac{\pN^2}{\pWB/8}+1+B\,(1+\pN)\Bigr) \;+\; C_{\mathrm{drain}},
+  C_{\mathrm{gem}} \;=\; \frac{K}{\pN}\cdot\frac{J}{\pN}\cdot\Bigl(\frac{\pN^2}{\pWB/8}+B+2\pN-1\Bigr) \;+\; C_{\mathrm{drain}},
 \end{equation}
-where $C_{\mathrm{drain}}$ is a constant of the implementation that shall be reported in the tile's cycle register after every matrix command. In \Rone{} with $K=J=16$ and $B=4$ the formula gives $16\times(3+20)=368$ cycles before drain for 1024 multiply-accumulates.
+where $C_{\mathrm{drain}}$ is the implementation-defined command overhead (VPU write-back and control sequencing); the total $C_{\mathrm{gem}}$ is reported in \reg{TILE\_CYCLES} after every matrix command. In \Rone{} with $K=J=16$ and $B=4$ the formula gives $16\times(9+4)=208$ cycles before $C_{\mathrm{drain}}$ for 1024 multiply-accumulates.
 
 \section{Shard rules}
 \label{sec:shard}
@@ -112,8 +131,10 @@ A shard shall satisfy all of the following.
 \begin{notes}
   \item $K$ is a multiple of eight and at most 128.
   \item $J$ is a multiple of $\pN$ and at most 64.
+  \item $1\le B\le B_{\max}$.
   \item $K\cdot J\le 256$ weights.
-  \item $B\cdot J\le 64$ bytes of results.
+  \item $B\cdot K\le 128$ bytes of activations.
+  \item $\text{offset} + B\cdot J\cdot s \le 64$ bytes of results, where $s=1$ when \fld{sat} is set (\sig{INT8} output) and $s=4$ when \fld{sat} is clear (\sig{INT32} output).
 \end{notes}
 These bounds follow from the bank layout of \cref{sec:bank-map} and hold for every profile; a profile with larger banks raises them in proportion.
 
@@ -129,7 +150,7 @@ The tile control is a state machine with the states of \cref{tab:tilefsm}. It ta
 \toprule
 \thd \thead{Code} & \thead{State} & \thead{Activity} & \thead{Next state} \\
 \midrule
-0 & Idle & Wait for a command. & Busy when a command is present. \\
+0 & Idle & Wait for a command. & Load (for \cmd{GEM}) or Store/command execution when a command is present. \\
 1 & Load & Read a weight block and fill the array. & Compute when the array is loaded. \\
 2 & Compute & Stream vectors through the array. & Store when the last vector has left row $\pN-1$. \\
 3 & Store & Apply the vector unit and write results to the bank. & Idle, Load or Refresh wait. \\

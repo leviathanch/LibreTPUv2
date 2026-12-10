@@ -1,7 +1,7 @@
 \chapter{Physical realization}\label{chap:physical}
 
 \section{Process and building blocks}
-\Rone{} is built only from open building blocks (\cref{tab:blocks}). No proprietary or restricted artifact is needed.
+\PRone{} is built only from open building blocks (\cref{tab:blocks}). No proprietary or restricted artifact is needed.
 \begin{table}[htbp]
 \centering
 \caption{Building blocks of \Rone.}
@@ -27,20 +27,27 @@ The IHP open PDK offers no SerDes or PCIe PHY, and LibrePDK's PCIe pad work is l
 The design enters the flow as the SystemVerilog that Chisel emits, together with the layout views of the memory macros. \Cref{fig:flow} shows the stages; they are the stages of a Highway project \cite{highway}.
 \begin{figure}[htbp]
 \centering
-\begin{tikzpicture}[node distance=5mm and 7mm]
-  \node[block] (chisel) {Chisel sources};
-  \node[block,right=of chisel] (sv) {SystemVerilog\\\file{EmitVerilog}};
-  \node[block,right=of sv] (synth) {synthesis\\Yosys, ABC, cell library};
-  \node[block,below=of synth] (pnr) {placement and routing\\Coriolis};
-  \node[block,left=of pnr] (magic) {layout, DRC,\\extraction checks\\Magic};
-  \node[block,left=of magic] (pads) {padframe\\and wiring};
-  \node[block,above=of magic] (macros) {memory macro\\layout views};
-  \draw[arr] (chisel) -- (sv);
-  \draw[arr] (sv) -- (synth);
-  \draw[arr] (synth) -- (pnr);
-  \draw[arr] (pnr) -- (magic);
-  \draw[arr] (magic) -- (pads);
-  \draw[arr] (pads.south) -- ++(0,-0.7) node[below,block]{GDS};
+\begin{tikzpicture}[node distance=8mm and 9mm]
+  % Row 1: left to right
+  \node[block,minimum width=28mm] (chisel) {Chisel sources};
+  \node[block,minimum width=30mm,right=of chisel] (sv) {SystemVerilog\\\file{EmitVerilog}};
+  \node[block,minimum width=38mm,right=of sv] (synth) {synthesis\\Yosys, ABC, cell library};
+
+  % Row 2: right to left
+  \node[block,minimum width=38mm,below=11mm of synth] (pnr) {placement and routing\\Coriolis};
+  \node[block,minimum width=34mm,left=of pnr] (magic) {layout, DRC,\\extraction checks\\Magic};
+  \node[block,minimum width=26mm,left=of magic] (pads) {padframe\\and wiring};
+
+  % Row 3: GDS output + Memory macro input cleanly separated
+  \node[block,fill=navy!12,minimum width=26mm,below=9mm of pads] (gds) {\textbf{GDS}};
+  \node[memblk,minimum width=38mm,below=9mm of pnr] (macros) {memory macro\\layout views};
+
+  \draw[arr]  (chisel) -- (sv);
+  \draw[arr]  (sv)     -- (synth);
+  \draw[arr]  (synth)  -- (pnr);
+  \draw[arr]  (pnr)    -- (magic);
+  \draw[arr]  (magic)  -- (pads);
+  \draw[arr]  (pads)   -- (gds);
   \draw[tarr] (macros) -- (pnr);
 \end{tikzpicture}
 \caption{Flow from Chisel to layout.}
@@ -68,16 +75,20 @@ Host & \sig{HSTOP} & output & 1 & Flow control toward the host. \\
 \midrule
 West & \sig{WCLK}, \sig{WD}, \sig{WEN} & input & 1, 8, 1 & West link receive. \\
  & \sig{WSTOP} & output & 1 & Flow control toward the west neighbour. \\
+ & \sig{WTCLK}, \sig{WTD}, \sig{WTEN} & output & 1, 8, 1 & West link transmit (answers returning west). \\
+ & \sig{WTSTOP} & input & 1 & Flow control from the west neighbour. \\
 \midrule
-East & \sig{ECLK}, \sig{ED}, \sig{EEN} & output & 1, 8, 1 & East link transmit. \\
- & \sig{ESTOP} & input & 1 & Flow control from the east neighbour. \\
+East & \sig{ECLK}, \sig{ED}, \sig{EEN} & input & 1, 8, 1 & East link receive (answers from east neighbour). \\
+ & \sig{ESTOP} & output & 1 & Flow control toward the east neighbour. \\
+ & \sig{ETCLK}, \sig{ETD}, \sig{ETEN} & output & 1, 8, 1 & East link transmit. \\
+ & \sig{ETSTOP} & input & 1 & Flow control from the east neighbour. \\
 \midrule
  & \sig{RSTN} & input & 1 & Reset. \\
  & \sig{DBG} & output & 4 & Debug outputs, selected by \reg{TILE\_CFG} in a later version; driven low in \Rone. \\
 \bottomrule
 \end{tabularx}
 \end{table}
-The port count is 49 signal pads: 22 on the host port, 11 on each of the west and east ports, 1 reset and 4 debug lines. The electrical class of the pads is fixed when the padframe is generated and is not part of this specification.
+The port count is 71 signal pads: 22 on each of the host, west and east bidirectional ports, 1 reset and 4 debug lines. The electrical class of the pads is fixed when the padframe is generated and is not part of this specification.
 
 \subsection{Area budget}
 \label{sec:area}
@@ -91,24 +102,24 @@ The port count is 49 signal pads: 22 on the host port, 11 on each of the west an
 \toprule
 \thd \thead{Block} & \thead{mm$^2$} & \thead{Class} & \thead{Basis} \\
 \midrule
-Array, 16 PE & 6.67 & Estimated & Measured PE area of 0.417~mm$^2$ times 16. \\
-Column accumulators, activation registers, loader & 1.37 & Estimated & 416 flip-flops at 3284~$\mu$m$^2$. \\
+Array, 16 PE & 6.67 & Estimated & Measured PE area of 0.417~mm$^2$ times 16 (pre-signed/saturation baseline). \\
+Column accumulators, activation/skew registers, loader & 2.36 & Estimated & 720 flip-flops ($16\times32$ acc + $80$ act/skew + $128$ loader) at 3284~$\mu$m$^2$. \\
 Router, four ports & 0.63 & Estimated & 192 flip-flops. \\
 Tile command queue & 0.84 & Estimated & 256 flip-flops. \\
 Link units, three ports & 0.47 & Estimated & 144 flip-flops. \\
 Node registers and counters & 0.99 & Estimated & 300 flip-flops. \\
 \shd Memory banks, two & 1.76 & Estimated & 8192 bits at 215~$\mu$m$^2$ per bit; periphery not included. \\
 \midrule
-Total & 12.73 & Estimated & \\
+Total & 13.72 & Estimated & \\
 \bottomrule
 \end{tabularx}
 \end{table}
-The area after placement and routing is not known until the flow runs. With a placement factor of 1.5 to 3 and a pad ring of about 0.6~mm per side, the die measures between 5.6 and 7.4~mm on a side (estimated). The die size is an open item (\cref{chap:open-items}).
+The area after placement and routing is not known until the flow runs. With a placement factor of 1.5 to 3 and a pad ring of about 0.6~mm per side, the die measures between 5.7 and 7.6~mm on a side (estimated). The die size is an open item (\cref{chap:open-items}).
 
 The cost of a flip-flop is the first-order constraint of this realization: one \reg{DFFX1} occupies 3284~$\mu$m$^2$, which is 9.4 times the area of a two-input NAND gate in the same library (348~$\mu$m$^2$), and the 32-bit buffer of one router input port costs a quarter of a PE. Designs shall therefore keep registers to the counts of this specification.
 
 \subsection{Performance of \Rone}
-At a 50~MHz clock the array performs 0.8~GMAC/s at full occupancy and 0.2~GMAC/s with one activation vector, the decode case. The worked example of \cref{sec:programming} takes 368 cycles for 1024 multiply-accumulates, which is 0.14~GMAC/s. A node stores 512 weights. These values describe a functional demonstrator of the architecture; they do not describe a model host.
+At a 50~MHz clock the array performs 0.8~GMAC/s at full occupancy and 0.08~GMAC/s with one activation vector per block pass ($B=1$, 16 MACs in 10 cycles per pass, or 0.11~GMAC/s during the 7 active array cycles). The worked example of \cref{sec:programming} takes 208 cycles before drain for 1024 multiply-accumulates, which is 0.25~GMAC/s. A node stores 512 weights across its two banks. These values describe a functional demonstrator of the architecture; they do not describe a model host.
 
 \subsection{Scaling to later profiles}
 Three densities bound a larger profile: the PE area, the bitcell area and the flip-flop area. The PE is dominated by its multiplier, and the cell library of \Rone{} has no exclusive-or or full-adder cells, which a multiplier needs; a library with such cells is the first lever. The generated bitcell is laid out by a procedural flow and is far larger than a hand-drawn cell; a hand-drawn 2T1C cell is the second lever. Both levers belong to LibreStandardCells and LibrePDK and are outside this specification.
@@ -127,7 +138,7 @@ The following tests shall be possible without test equipment other than the host
 
 \section{Requirements}
 \begin{requirements}
-  \item \label{R-phy-pads} \Rone{} shall expose the pads of \cref{tab:pads}.
+  \item \label{R-phy-pads} \PRone{} shall expose the pads of \cref{tab:pads}.
   \item \label{R-phy-gates} Every change shall pass the Verilator lint and the Yosys probe before it enters the flow.
   \item \label{R-phy-tests} The design shall support the bring-up tests of this chapter.
 \end{requirements}

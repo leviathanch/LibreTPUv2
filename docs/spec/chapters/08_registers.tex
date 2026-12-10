@@ -13,7 +13,7 @@ Registers are 32 bits wide and are addressed by byte. Node registers are reached
 \toprule
 \thd \thead{Address} & \thead{Name} & \thead{Access} & \thead{Reset value} & \thead{Content} \\
 \midrule
-\texttt{0x00} & \reg{CHIP\_ID} & read & fixed & Bits 31 to 16: implementation identifier, 1. Bits 15 to 8: specification version, 16. Bits 7 to 4: $\pN$. Bits 3 to 0: $\pk$. \\
+\texttt{0x00} & \reg{CHIP\_ID} & read & fixed & Bits 31 to 16: implementation identifier, 1. Bits 15 to 8: specification version, \texttt{0x10} (v1.0). Bits 7 to 4: $\log_2\pN$ (2 for \Rone). Bits 3 to 0: $\pk$. \\
 \texttt{0x04} & \reg{CYCLE\_CNT} & read & 0 & Core cycles since reset, wrapping. \\
 \texttt{0x08} & \reg{PKT\_RX\_CNT} & read & 0 & Packets received on the host port. \\
 \texttt{0x0C} & \reg{PKT\_DROP\_CNT} & read & 0 & Packets dropped because their format was invalid. \\
@@ -41,14 +41,14 @@ Registers are 32 bits wide and are addressed by byte. Node registers are reached
 \texttt{0x00} & \reg{TILE\_STATUS} & read & 0 & Bits 3 to 0: control state (\cref{tab:tilefsm}). Bit 4: busy. Bit 5: accumulator overflow since the last matrix command began. Bits 11 to 8: command queue occupancy. Bits 15 to 12: tile index. \\
 \texttt{0x04} & \reg{TILE\_OVF\_CNT} & read & 0 & Matrix commands in which an accumulator overflowed. \\
 \texttt{0x08} & \reg{TILE\_CMD\_CNT} & read & 0 & Commands completed, including rejected ones. \\
-\texttt{0x0C} & \reg{TILE\_CYCLES} & read & 0 & Cycles of the last completed matrix command, drain included. This is the measured $C_{\mathrm{drain}}$ of \cref{eq:gemcycles}. \\
+\texttt{0x0C} & \reg{TILE\_CYCLES} & read & 0 & Total core cycles of the last completed matrix command ($C_{\mathrm{gem}}$ of \cref{eq:gemcycles}, including $C_{\mathrm{drain}}$). \\
 \shd \texttt{0x10} & \reg{TILE\_CFG} & read/write & 0 & Bit 0 \fld{STEP}: when 1, the tile pauses before every block pass of a matrix command. Bit 8 \fld{GO}: writing 1 runs one more block pass when \fld{STEP} is 1; the bit reads as 0. \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
 \section{Clocks}
-The node has one clock domain, the core clock, which is the clock received on the port selected by \reg{CLK\_SRC}. The transmitter of every link forwards the core clock with its data. The receiver of a link other than the clock source receives a clock that is asynchronous to the core clock; it assembles flits in that clock domain and hands each completed flit to the core domain through a two-stage synchronizer, which is possible because the link carries one flit per two beats and the receiver's input buffer holds two flits.
+The node has one clock domain, the core clock, which is the clock received on the port selected by \reg{CLK\_SRC}. The transmitter of every link forwards the core clock with its data. The receiver of a link other than the clock source receives a clock that is asynchronous to the core clock; it assembles flits in that receive clock domain and transfers each completed flit into the core domain through an asynchronous two-entry Gray-coded FIFO (or toggle-synchronized holding register), which safely crosses the 16-bit flit without multi-bit metastability.
 
 The clock period shall be written to \reg{CLK\_PERIOD\_NS} whenever the host changes the link clock, before any command that depends on it is sent.
 

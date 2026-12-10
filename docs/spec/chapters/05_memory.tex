@@ -65,7 +65,7 @@ A tile has two banks of $\pRB$ rows of $\pWB$ bits. A matrix command reads one b
 \bottomrule
 \end{tabular}
 \end{table}
-A bank's byte address has 10 bits: bit 9 selects the bank, bits 8 to 3 select the row, bits 2 to 0 select the byte.
+A tile's byte address has 10 bits: bit 9 selects the bank, bits 8 to 3 select the row, bits 2 to 0 select the byte.
 
 \subsection{Weight packing}
 \label{sec:packing}
@@ -80,24 +80,26 @@ Each bank has a controller that grants the bank to one of three requesters: the 
 The controller refreshes a bank one row at a time. It computes two quantities from the parameters of the macro, the clock period $T_{\mathrm{clk}}$ (\reg{CLK\_PERIOD\_NS}) and the retention time $T_{\mathrm{ret}}$ (\reg{T\_RET\_NS}):
 \begin{align}
   N_{\mathrm{stall}} &= \max\!\left(2,\left\lceil \frac{T_{\mathrm{REF}}}{T_{\mathrm{clk}}}\right\rceil\right), \label{eq:stall}\\
-  N_{\mathrm{int}} &= \max\!\left(4,\left\lfloor \frac{0.5\,T_{\mathrm{ret}}}{\pRB\cdot T_{\mathrm{clk}}}\right\rfloor\right). \label{eq:int}
+  N_{\mathrm{int}} &= \left\lfloor \frac{0.5\,T_{\mathrm{ret}}}{\pRB\cdot T_{\mathrm{clk}}}\right\rfloor . \label{eq:int}
 \end{align}
-$N_{\mathrm{stall}}$ is the number of cycles a refresh owns the bank; $N_{\mathrm{int}}$ is the number of cycles between two consecutive row refreshes. They follow the generator's rule of refreshing every row within half of the retention time \cite{librepdk-edram}.
+$N_{\mathrm{stall}}$ is the number of cycles a refresh owns the bank; $N_{\mathrm{int}}$ is the period in cycles between the starts of consecutive row refreshes (so the bank is available for $N_{\mathrm{int}}-N_{\mathrm{stall}}$ cycles between refreshes, and valid operation requires $N_{\mathrm{int}}>N_{\mathrm{stall}}$). They follow the generator's rule of refreshing every row within half of the retention time \cite{librepdk-edram}.
 
-A refresh shall be started only when the bank is not being accessed. The tile does not read memory during the compute phase of a block pass, which lasts $B\cdot\pN$ cycles, so a refresh that falls due in that phase costs nothing. A refresh that falls due while a read is pending stalls the tile through the state of \cref{tab:tilefsm}; the stall is counted.
+A refresh shall be started only when the bank is not being accessed. The tile does not read memory during the array-drain phase of a block pass ($2\pN-2$ cycles, 6 cycles in \Rone), so a refresh that falls due in that window costs nothing. A refresh that falls due while a read is pending stalls the tile through the state of \cref{tab:tilefsm}; the stall is counted.
 
-\Cref{tab:refresh} shows the refresh interval and the worst-case overhead for a bank that is accessed continuously, for the two retention values known today. The second row is the value that would result if the retention time at the maximum operating temperature were ten times lower; it is not a measurement.
+\Cref{tab:refresh} shows the refresh interval and the worst-case overhead for a bank that is accessed continuously, at both the \Rone{} nominal clock (50~MHz, $T_{\mathrm{clk}}=20$~ns) and the maximum target clock (100~MHz, $T_{\mathrm{clk}}=10$~ns), for the measured 25~$^\circ$C retention time and a hypothetical ten-times-lower retention time for sensitivity.
 \begin{table}[htbp]
 \centering
-\caption{Refresh interval and worst-case overhead for $\pRB=64$ rows at a clock period of 10~ns. Overhead is $N_{\mathrm{stall}}/(N_{\mathrm{int}}+N_{\mathrm{stall}})$.}
+\caption{Refresh period and worst-case overhead for $\pRB=64$ rows. Overhead is $N_{\mathrm{stall}}/N_{\mathrm{int}}$.}
 \label{tab:refresh}
 \small
-\begin{tabularx}{\textwidth}{@{}lL{1.9cm}L{1.6cm}lY@{}}
+\begin{tabularx}{\textwidth}{@{}lL{1.5cm}L{1.3cm}L{1.3cm}L{2.3cm}Y@{}}
 \toprule
-\thd \thead{$T_{\mathrm{ret}}$} & \thead{$N_{\mathrm{stall}}$} & \thead{$N_{\mathrm{int}}$} & \thead{Overhead} & \thead{Class of $T_{\mathrm{ret}}$} \\
+\thd \thead{$T_{\mathrm{ret}}$} & \thead{$T_{\mathrm{clk}}$} & \thead{$N_{\mathrm{stall}}$} & \thead{$N_{\mathrm{int}}$} & \thead{Overhead} & \thead{Class of $T_{\mathrm{ret}}$} \\
 \midrule
-56.8~$\mu$s & 2 & 44 & 4.35\% & Measured (simulated, 25~$^\circ$C) \\
-\shd 5.68~$\mu$s & 2 & 4 & 33.3\% & Hypothetical, for sensitivity only \\
+56.8~$\mu$s & 20~ns & 2 & 22 & 9.09\% & Measured (simulated, 25~$^\circ$C) \\
+56.8~$\mu$s & 10~ns & 2 & 44 & 4.55\% & Measured (simulated, 25~$^\circ$C) \\
+\shd 5.68~$\mu$s & 20~ns & 2 & 2 & Unsustainable & Hypothetical; $N_{\mathrm{int}}\le N_{\mathrm{stall}}$ \\
+\shd 5.68~$\mu$s & 10~ns & 2 & 4 & 50.0\% & Hypothetical, for sensitivity only \\
 \bottomrule
 \end{tabularx}
 \end{table}

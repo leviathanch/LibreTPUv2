@@ -4,14 +4,14 @@
 All operands and results are two's-complement integers.
 \begin{notes}
   \item Weights and activations are 8-bit (\sig{INT8}), range $-128$ to $+127$.
-  \item A product of two \sig{INT8} values is exact in 16 bits: $-16384$ to $+16384$.
+  \item A product of two \sig{INT8} values is exact in 16 bits: $-16\,256$ to $+16\,384$.
   \item Partial sums and results accumulate in 32 bits (\sig{INT32}), range $-2^{31}$ to $2^{31}-1$.
   \item Memory words, link beats and packet flits are unsigned containers for these values.
 \end{notes}
 
 \section{Accumulation and overflow}
 \label{sec:accumulate}
-An accumulator shall saturate at the \sig{INT32} limits and shall set a sticky overflow flag when any addition would have left the range. The flag is cleared at the start of each matrix command. A matrix command with $\pN\times\pN=16$ accumulators can take up to $2^{31}/16384 = 131\,072$ worst-case products before saturation, which is more than the $K\le128$ rows a shard can have (\cref{sec:bank-map}).
+An accumulator shall saturate at the \sig{INT32} limits and shall set a sticky overflow flag when any addition would have left the range. The flag is cleared at the start of each matrix command. Each \sig{INT32} accumulator can sum up to $\lfloor(2^{31}-1)/16\,384\rfloor = 131\,071$ worst-case products before saturation, which far exceeds the $K\le128$ contraction rows a shard can have (\cref{sec:bank-map}).
 
 \section{Vector unit operations}
 The vector unit applies one operation to every accumulated result before it is written to memory. \Cref{tab:vpu} lists the operations in order of application.

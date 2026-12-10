@@ -5,30 +5,36 @@ The unit of transfer is a 16-bit \emph{flit}. A \emph{packet} is an address flit
 
 \begin{figure}[htbp]
 \centering
-\begin{tikzpicture}[x=1cm,y=0.8cm]
+\begin{tikzpicture}[x=0.88cm,y=0.82cm]
   \small
-  % address flit
-  \node[anchor=east,font=\bfseries] at (-0.3,4.2) {address flit};
-  \fill[navy] (0,3.8) rectangle (3.3,4.6);  \node[text=white] at (1.65,4.2) {DIST\_X};
-  \fill[teal] (3.3,3.8) rectangle (6.6,4.6); \node[text=white] at (4.95,4.2) {DIST\_Y};
-  \fill[rust] (6.6,3.8) rectangle (9.9,4.6); \node[text=white] at (8.25,4.2) {TILE};
-  \fill[slate] (9.9,3.8) rectangle (13.2,4.6); \node[text=white] at (11.55,4.2) {EP};
-  \foreach \x/\t in {0/15,3.3/12,6.6/8,9.9/4,13.2/0} \node[lab,anchor=north] at (\x,3.7) {\t};
-  % control flit
+  % address flit (16 bits = 13.6 units -> 0.85 per bit)
+  \node[anchor=east,font=\bfseries] at (-0.3,4.3) {address flit};
+  \fill[navy]  (0,3.85) rectangle (3.4,4.75);  \node[text=white] at (1.7,4.3)  {DIST\_X};
+  \fill[teal]  (3.4,3.85) rectangle (6.8,4.75); \node[text=white] at (5.1,4.3)  {DIST\_Y};
+  \fill[rust]  (6.8,3.85) rectangle (10.2,4.75); \node[text=white] at (8.5,4.3)  {TILE};
+  \fill[slate] (10.2,3.85) rectangle (13.6,4.75); \node[text=white] at (11.9,4.3) {EP};
+  \node[lab,anchor=north] at (1.7,3.78)  {15\,:\,12};
+  \node[lab,anchor=north] at (5.1,3.78)  {11\,:\,8};
+  \node[lab,anchor=north] at (8.5,3.78)  {7\,:\,4};
+  \node[lab,anchor=north] at (11.9,3.78) {3\,:\,0};
+  % control flit (4+4+5+3 bits: 3.4, 3.4, 4.25, 2.55)
   \node[anchor=east,font=\bfseries] at (-0.3,2.2) {control flit};
-  \fill[navy] (0,1.8) rectangle (3.3,2.6);   \node[text=white] at (1.65,2.2) {TYPE};
-  \fill[teal] (3.3,1.8) rectangle (6.6,2.6);  \node[text=white] at (4.95,2.2) {SEQ};
-  \fill[rust] (6.6,1.8) rectangle (10.725,2.6); \node[text=white] at (8.66,2.2) {LEN};
-  \fill[slate] (10.725,1.8) rectangle (13.2,2.6); \node[text=white] at (11.96,2.2) {FLG};
-  \foreach \x/\t in {0/15,3.3/12,6.6/8,10.725/3,13.2/0} \node[lab,anchor=north] at (\x,1.7) {\t};
+  \fill[navy]  (0,1.75) rectangle (3.4,2.65);     \node[text=white] at (1.7,2.2)    {TYPE};
+  \fill[teal]  (3.4,1.75) rectangle (6.8,2.65);    \node[text=white] at (5.1,2.2)    {SEQ};
+  \fill[rust]  (6.8,1.75) rectangle (11.05,2.65);  \node[text=white] at (8.925,2.2)  {LEN};
+  \fill[slate] (11.05,1.75) rectangle (13.6,2.65); \node[text=white] at (12.325,2.2) {FLG};
+  \node[lab,anchor=north] at (1.7,1.68)    {15\,:\,12};
+  \node[lab,anchor=north] at (5.1,1.68)    {11\,:\,8};
+  \node[lab,anchor=north] at (8.925,1.68)  {7\,:\,3};
+  \node[lab,anchor=north] at (12.325,1.68) {2\,:\,0};
   % payload
   \node[anchor=east,font=\bfseries] at (-0.3,0.4) {payload};
-  \draw[slate,fill=mist] (0,0) rectangle (6.6,0.8); \node at (3.3,0.4) {flit 2: word 0, the return address};
-  \draw[slate,fill=mist,dashed] (6.9,0) rectangle (13.2,0.8); \node at (10.05,0.4) {flits 3 to $2+\mathrm{LEN}-1$};
-  \draw[{Stealth}-{Stealth},slate] (0,-0.35) -- (13.2,-0.35);
-  \node[lab,anchor=north] at (6.6,-0.45) {LEN payload flits, $0\le\mathrm{LEN}\le31$};
+  \draw[slate,fill=mist] (0,-0.05) rectangle (6.6,0.85); \node at (3.3,0.4) {flit 2: word 0 (return address)};
+  \draw[slate,fill=mist,dashed] (6.9,-0.05) rectangle (13.6,0.85); \node at (10.25,0.4) {flits 3 to $2+\mathrm{LEN}-1$};
+  \draw[{Stealth}-{Stealth},slate] (0,-0.4) -- (13.6,-0.4);
+  \node[lab,anchor=north] at (6.8,-0.5) {\fld{LEN} payload flits, $0\le\mathrm{LEN}\le31$};
 \end{tikzpicture}
-\caption{Packet format. The address flit is the routing header, the control flit the type and length, and the payload follows. Numbers below the fields are bit indices.}
+\caption{Packet format. The address flit is the routing header, the control flit carries the type, sequence tag, length and flags, and the payload follows. Bit ranges are shown below each field.}
 \label{fig:packet}
 \end{figure}
 \FloatBarrier
@@ -74,19 +80,19 @@ The first payload word of every request that expects an answer is the 16-bit add
 
 \section{Routing}
 \label{sec:routing}
-Routing is dimension-ordered on the distance fields, in two rules.
+Routing is dimension-ordered on the distance fields (with $+x$ east, $-x$ west, $+y$ south, and $-y$ north), in two rules.
 \begin{notes}
-  \item \textbf{Requests} (\cmd{CMD}, \cmd{REGW}, \cmd{REGR}) move in $+x$ until \fld{DIST\_X} is zero, then in $+y$. Inside a node a request first moves to the router on the edge of the direction in which it has distance left; that router sends it over the link of that direction and decrements the field. A request with both distances zero is delivered to \fld{TILE} and \fld{EP} of the node it is in.
-  \item \textbf{Answers} (\cmd{ACK}, \cmd{DATA}, \cmd{STATUS}) move in $-x$ until \fld{DIST\_X} is zero, then in $-y$. A router that forwards an answer over its west or north link decrements the field. An answer with both distances zero is delivered to the node's host port. A node without a host port drops it.
+  \item \textbf{Requests} (\cmd{CMD}, \cmd{REGW}, \cmd{REGR}) move in $+x$ (east) until \fld{DIST\_X} is zero, then in $+y$ (south). Inside a node a request first moves to the router on the edge of the direction in which it has distance left; that router sends it over the link of that direction and decrements the field. A request with both distances zero is delivered to \fld{TILE} and \fld{EP} of the node it is in.
+  \item \textbf{Answers} (\cmd{ACK}, \cmd{DATA}, \cmd{STATUS}) move in $-x$ (west) until \fld{DIST\_X} is zero, then in $-y$ (north). A router that forwards an answer over its west or north link decrements the field. An answer with both distances zero is delivered to the node's host port. A node without a host port drops it.
 \end{notes}
 Deterministic dimension-order routing has no cyclic channel dependency, so the network is deadlock-free for any buffer size when each input port serves one packet at a time.
 
 \section{Router}\label{sec:router}
-A router has six ports: north, south, east, west, host and tile. It uses cut-through switching with output reservation:
+A router has six ports: north, south, east, west, host and tile. It uses wormhole (flit-level) cut-through switching with output reservation:
 \begin{notes}
-  \item An input port accepts a packet only when its buffer is empty. The buffer holds the two header flits.
-  \item Once the address flit has been decoded, the router reserves the output port for the whole packet and forwards the header. It does not grant that output to another packet until the last payload flit has left.
-  \item Payload flits are not buffered; each passes through one pipeline register. Because the output is reserved and the next router has accepted the header only with an empty buffer, every router along the path drains the packet at link rate.
+  \item Each input port has a two-flit skid buffer (32 bits). It accepts flits from the link while the buffer has room and asserts \sig{stop} whenever fewer than two flit slots remain, so one flit already in flight across the link can always be absorbed without loss.
+  \item Once the address flit has been decoded, the router requests the target output port and reserves it for the whole packet. It does not grant that output to another packet until the last payload flit has left.
+  \item If the target output port is currently reserved by another packet, or if the downstream receiver asserts \sig{stop}, the input port stalls and propagates \sig{stop} upstream until the path can drain. Payload flits are not stored beyond the two-flit skid buffer and one pipeline register.
   \item When several inputs request one output, the grant goes to the lowest port number.
 \end{notes}
 The input buffer of a port holds 32 bits and the pipeline register 16, so a port has 48 flip-flops. A router is generated with the ports its node has. The node of \Rone{} has four, host, west, east and tile, which is 192 flip-flops; a router of all six ports has 288. This matters because a flip-flop is expensive in the cell library of \Rone{} (\cref{sec:area}).
@@ -105,15 +111,15 @@ A link direction carries three signals from the sender to the receiver, \sig{clk
 \midrule
 \sig{clk} & sender & 1 & --- & Clock forwarded with the data. \\
 \sig{d[7:0]} & sender & 8 & \sig{clk} & Data beat. Bit 7 to 0 of a flit first, then bit 15 to 8. \\
-\sig{en} & sender & 1 & \sig{clk} & 1 on a beat that carries data, 0 on an idle beat. \\
-\sig{stop} & receiver & 1 & \sig{clk} in the receiver & 1 tells the sender not to start a new packet after the one in flight. \\
+\sig{en} & sender & 1 & \sig{clk} & 1 on a beat that carries valid data, 0 on an idle or stalled beat. \\
+\sig{stop} & receiver & 1 & \sig{clk} in the receiver & 1 tells the sender to pause before sending the next flit (flit-level backpressure). \\
 \bottomrule
 \end{tabularx}
 \end{table}
-A transmitter shall keep \sig{en} high for a whole packet and shall follow every packet by at least one idle beat, so a receiver that lost alignment finds the next packet boundary.
+A packet consists of $2+\fld{LEN}$ flits ($2\,(2+\fld{LEN})$ valid beats with \sig{en} high). A transmitter shall follow every packet by at least one idle beat (\sig{en} low).
 
 \subsection{Flow control}
-A receiver shall raise \sig{stop} while its input buffer is not empty. A transmitter shall not start a packet while \sig{stop} is high. The signal crosses the link once; a packet already in flight is unaffected because the receiver has reserved room for it.
+A receiver shall raise \sig{stop} whenever its two-flit input buffer cannot accept another flit beyond the one already in flight. A transmitter shall not start a new flit while \sig{stop} is high (it finishes the second beat of a flit already started, then drives \sig{en} low until \sig{stop} deasserts). This flit-level backpressure prevents buffer overflow when a downstream output port is contested, without requiring full-packet buffers.
 
 \subsection{Timing}
 Links are source-synchronous. The receiver samples \sig{d} and \sig{en} on the rising edge of the forwarded \sig{clk}. \Cref{tab:linktiming} gives the timing that a link shall meet at the pads.

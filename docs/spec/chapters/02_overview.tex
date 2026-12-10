@@ -33,49 +33,63 @@ The host attaches to one node. It splits each weight matrix into shards, writes 
 
 \begin{figure}[htbp]
 \centering
-\begin{tikzpicture}[node distance=10mm]
-  \node[hw,minimum width=28mm,minimum height=16mm] (host) {host\\controller};
-  \node[block,minimum width=33mm,minimum height=22mm,right=of host] (n0) {};
-  \node[font=\small\bfseries,anchor=north] at ([yshift=-1mm]n0.north) {node (0,0)};
-  \node[memblk,minimum width=14mm,minimum height=9mm] (t0) at (n0.center) {tile};
-  \node[block,minimum width=33mm,minimum height=22mm,right=of n0] (n1) {};
-  \node[font=\small\bfseries,anchor=north] at ([yshift=-1mm]n1.north) {node (1,0)};
-  \node[memblk,minimum width=14mm,minimum height=9mm] (t1) at (n1.center) {tile};
-  \draw[arr] (host.east) -- node[above,lab]{links} (n0.west);
-  \draw[arr] (n0.east) -- (n1.west);
-  \draw[arr,dashed] (n1.east) -- ++(1.4,0) node[right,lab]{chain continues east};
+\begin{tikzpicture}[node distance=8mm]
+  \node[hw,minimum width=26mm,minimum height=18mm] (host) {host\\controller};
+  \node[block,minimum width=32mm,minimum height=22mm,right=of host] (n0) {};
+  \node[font=\small\bfseries,anchor=north] at ([yshift=-1.5mm]n0.north) {node (0,0)};
+  \node[memblk,minimum width=16mm,minimum height=9mm] (t0) at ([yshift=-2.5mm]n0.center) {tile};
+  \node[block,minimum width=32mm,minimum height=22mm,right=of n0] (n1) {};
+  \node[font=\small\bfseries,anchor=north] at ([yshift=-1.5mm]n1.north) {node (1,0)};
+  \node[memblk,minimum width=16mm,minimum height=9mm] (t1) at ([yshift=-2.5mm]n1.center) {tile};
+  \draw[barr] (host.east) -- node[above,lab]{links} (n0.west);
+  \draw[barr] (n0.east) -- (n1.west);
+  \draw[barr,dashed] (n1.east) -- ++(1.0,0) node[right,lab]{chain continues east};
 \end{tikzpicture}
-\caption{System level. The host is attached to one node; nodes form a mesh. In version 1 the mesh is a chain that grows eastward from the host.}
+\caption{System level. The host is attached to one node; nodes form a mesh connected by bidirectional links. In version 1 the mesh is a chain that grows eastward from the host.}
 \label{fig:system}
 \end{figure}
 
 \begin{figure}[htbp]
 \centering
 \begin{tikzpicture}[x=1cm,y=1cm]
-  \node[port,minimum width=17mm] (w) at (0,0)    {WEST link};
-  \node[port,minimum width=17mm] (n) at (0,2.6)  {NORTH link};
-  \node[port,minimum width=17mm] (s) at (0,-2.6) {SOUTH link};
-  \node[port,minimum width=17mm] (e) at (5.6,0)   {EAST link};
-  \node[port,minimum width=17mm] (h) at (2.8,2.6) {HOST link};
-  \node[block,fill=navy!15,minimum width=20mm] (r) at (2.8,0) {router};
-  \node[block,minimum width=30mm] (fsm) at (2.8,-2.0) {tile control};
-  \node[block,minimum width=22mm] (vpu) at (2.8,-3.9) {vector unit};
-  \node[block,minimum width=40mm] (mem) at (2.8,-5.8) {memory banks and refresh};
-  \node[block,minimum width=20mm] (ld) at (6.2,-2.0) {block loader};
-  \node[block,minimum width=22mm] (arr) at (6.2,-3.9) {array $N\times N$};
-  \draw[arr] (w) -- (r);
-  \draw[arr] (e) -- (r);
-  \draw[arr] (h) -- (r);
-  \draw[arr] (n.south) -- (r.north west);
-  \draw[arr] (s.north) -- (r.south west);
-  \draw[arr] (r) -- (fsm);
-  \draw[arr] (fsm) -- (ld);
-  \draw[arr] (ld) -- (arr);
-  \draw[arr] (arr) -- (vpu);
-  \draw[arr] (vpu) -- (mem);
-  \draw[tarr] (mem.north east) -- (ld.south);
+  % Router and its five link ports
+  \node[block,fill=navy!15,minimum width=24mm,minimum height=10mm] (r) at (0,0) {\textbf{router}};
+  \node[port,minimum width=22mm] (n) at (0,1.8)     {NORTH link};
+  \node[port,minimum width=22mm] (w) at (-3.8,0)    {WEST link};
+  \node[port,minimum width=22mm] (e) at (3.8,0)     {EAST link};
+  \node[port,minimum width=22mm] (h) at (-3.8,1.8)  {HOST link};
+  \node[port,minimum width=22mm] (s) at (3.8,1.8)   {SOUTH link};
+
+  \draw[barr] (n.south) -- (r.north);
+  \draw[barr] (w.east)  -- (r.west);
+  \draw[barr] (e.west)  -- (r.east);
+  \draw[barr] (h.south) -- ++(0,-0.55) -| ([xshift=-7mm]r.north);
+  \draw[barr] (s.south) -- ++(0,-0.55) -| ([xshift=7mm]r.north);
+
+  % Tile internal blocks (cleanly below router)
+  \node[block,minimum width=32mm] (fsm) at (0,-1.8)     {tile control};
+  \node[memblk,minimum width=36mm,minimum height=12mm] (mem) at (-3.8,-3.9) {memory banks\\and refresh};
+  \node[block,minimum width=26mm] (ld)  at (0,-3.9)     {block loader};
+  \node[block,minimum width=26mm] (arr) at (3.8,-3.9)   {array $\pN\times\pN$};
+  \node[block,minimum width=30mm] (vpu) at (3.8,-5.7)   {vector unit\\\& accumulators};
+
+  % Tile dashed boundary
+  \begin{scope}[on background layer]
+    \node[draw=slate,dashed,rounded corners=3pt,fill=pale!50,
+          fit=(fsm)(mem)(ld)(arr)(vpu),inner sep=9pt,
+          label={[font=\footnotesize\bfseries,text=slate,anchor=north west]north west:tile}] (tilebox) {};
+  \end{scope}
+
+  % Connections (orthogonal, zero crossings)
+  \draw[barr] (r.south) -- (fsm.north);
+  \draw[carr] (fsm.south) -- (ld.north);
+  \draw[btarr] (fsm.west) -| node[above,pos=0.32,lab]{WWR/GIN/RD} (mem.north);
+  \draw[tarr] (mem.east) -- (ld.west);
+  \draw[arr]  (ld.east)  -- (arr.west);
+  \draw[arr]  (arr.south) -- (vpu.north);
+  \draw[tarr] (vpu.west) -| node[below,pos=0.25,lab]{results} (mem.south);
 \end{tikzpicture}
-\caption{Node level. One router per tile, five link directions, and the tile with its loader, array, vector unit and memory. The tile control starts every block pass; the loader reads the weight block from memory; results pass through the vector unit into memory.}
+\caption{Node level. One router per tile with five bidirectional link directions (in \Rone{} only host, west and east are bonded), and the tile with its control state machine, memory banks, block loader, systolic array, and vector unit.}
 \label{fig:node}
 \end{figure}
 \FloatBarrier
@@ -116,4 +130,4 @@ $f_{\mathrm{clk}}$ & Core clock & $\le$ 100~MHz (target) & 50~MHz (target) \\
 \end{table}
 
 \section{Parameters of a realization}
-A \emph{realization profile} assigns values to the parameters and fixes the physical building blocks. \Rone{} is the first profile: one tile with $\pN=4$ per node, two memory banks of $64\times64$ bits, and the process, cell library and memory generator of \cref{chap:physical}. A profile does not change the command set, the packet format or the register map.
+A \emph{realization profile} assigns values to the parameters and fixes the physical building blocks. \PRone{} is the first profile: one tile with $\pN=4$ per node, two memory banks of $64\times64$ bits, and the process, cell library and memory generator of \cref{chap:physical}. A profile does not change the command set, the packet format or the register map.
