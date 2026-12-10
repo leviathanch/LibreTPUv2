@@ -2,25 +2,28 @@ package libretpu
 
 import _root_.circt.stage.ChiselStage
 import libretpu.common.Params
-import libretpu.compute.Pe
+import libretpu.compute.{BlockLoader, Pe, SystolicArray, Vpu}
 
-/** Emits SystemVerilog into `generated/` for the downstream ASIC flow.
+/** Emits SystemVerilog into `generated/` for the downstream ASIC/FPGA flows.
   *
   * Usage: sbt "runMain libretpu.EmitVerilog"
   */
 object EmitVerilog extends App {
-  ChiselStage.emitSystemVerilogFile(
-    new Pe(Params.R1),
-    args = Array("--target-dir", "generated"),
-    firtoolOpts = Array(
-      "-disable-all-randomization",
-      "-strip-debug-info",
-      "-default-layer-specialization=enable",
-      // Yosys read_verilog -sv rejects `automatic logic` local variables inside always blocks.
-      "--lowering-options=disallowLocalVariables,disallowPackedArrays",
-      // Simulation keeps assertions (layers on); this synthesis emit drops them.
-      "-disable-layers=Verification,Verification.Assert,Verification.Assume,Verification.Cover",
-    ),
+  private val firtoolOpts = Array(
+    "-disable-all-randomization",
+    "-strip-debug-info",
+    "-default-layer-specialization=enable",
+    // Yosys read_verilog -sv rejects `automatic logic` local variables inside always blocks.
+    "--lowering-options=disallowLocalVariables,disallowPackedArrays",
+    // Simulation keeps assertions (layers on); this synthesis emit drops them.
+    "-disable-layers=Verification,Verification.Assert,Verification.Assume,Verification.Cover",
   )
+
+  private val targetArgs = Array("--target-dir", "generated")
+
+  ChiselStage.emitSystemVerilogFile(new Pe(Params.R1), args = targetArgs, firtoolOpts = firtoolOpts)
+  ChiselStage.emitSystemVerilogFile(new SystolicArray(Params.R1), args = targetArgs, firtoolOpts = firtoolOpts)
+  ChiselStage.emitSystemVerilogFile(new BlockLoader(Params.R1), args = targetArgs, firtoolOpts = firtoolOpts)
+  ChiselStage.emitSystemVerilogFile(new Vpu(Params.R1), args = targetArgs, firtoolOpts = firtoolOpts)
   println("SystemVerilog written to generated/")
 }
