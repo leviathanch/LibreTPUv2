@@ -1,0 +1,63 @@
+\chapter{Registers, clocks and reset}\label{chap:registers}
+
+\section{Addressing}
+Registers are 32 bits wide and are addressed by byte. Node registers are reached at endpoint 2 of any tile of the node; tile registers at endpoint 1 of the tile. A register that is not listed shall read as zero and shall ignore writes.
+
+\section{Node registers}
+\begin{table}[htbp]
+\centering
+\caption{Node registers.}
+\label{tab:noderegs}
+\small
+\begin{tabularx}{\textwidth}{@{}lllL{2.4cm}Y@{}}
+\toprule
+\thd \thead{Address} & \thead{Name} & \thead{Access} & \thead{Reset value} & \thead{Content} \\
+\midrule
+\texttt{0x00} & \reg{CHIP\_ID} & read & fixed & Bits 31 to 16: implementation identifier, 1. Bits 15 to 8: specification version, 16. Bits 7 to 4: $\pN$. Bits 3 to 0: $\pk$. \\
+\texttt{0x04} & \reg{CYCLE\_CNT} & read & 0 & Core cycles since reset, wrapping. \\
+\texttt{0x08} & \reg{PKT\_RX\_CNT} & read & 0 & Packets received on the host port. \\
+\texttt{0x0C} & \reg{PKT\_DROP\_CNT} & read & 0 & Packets dropped because their format was invalid. \\
+\shd \texttt{0x10} & \reg{REFRESH\_CTRL} & read/write & 1 & Bit 0 \fld{REF\_EN}: 1 enables refresh. Bit 1 \fld{REF\_NOW}: writing 1 refreshes the next row of every bank at the next idle cycle; the bit reads as 0. \\
+\texttt{0x14} & \reg{T\_RET\_NS} & read/write & 56783 & Retention time in nanoseconds used for scheduling (\cref{eq:int}). \\
+\texttt{0x18} & \reg{CLK\_PERIOD\_NS} & read/write & 20 & Core clock period in nanoseconds, whole number, used by \cref{eq:stall,eq:int}. \\
+\texttt{0x1C} & \reg{REFRESH\_STAT} & read & 0 & Bits 15 to 0: refresh cycles completed. Bits 31 to 16: cycles during which the tile waited for refresh. \\
+\shd \texttt{0x20} & \reg{LOOPBACK} & read/write & 0 & Bit 0: when 1, the host-port transmitter repeats every flit received on the host-port receiver, starting four cycles after its last beat. Bring-up test of the pads and the link. \\
+\texttt{0x24} & \reg{SCRATCH} & read/write & 0 & No function. \\
+\texttt{0x28} & \reg{CLK\_SRC} & read/write & 0 & Bit 0: 0 takes the core clock from the host-port receiver, 1 from the west-port receiver. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Tile registers}
+\begin{table}[htbp]
+\centering
+\caption{Tile registers.}
+\label{tab:tileregs}
+\small
+\begin{tabularx}{\textwidth}{@{}lllL{2.4cm}Y@{}}
+\toprule
+\thd \thead{Address} & \thead{Name} & \thead{Access} & \thead{Reset value} & \thead{Content} \\
+\midrule
+\texttt{0x00} & \reg{TILE\_STATUS} & read & 0 & Bits 3 to 0: control state (\cref{tab:tilefsm}). Bit 4: busy. Bit 5: accumulator overflow since the last matrix command began. Bits 11 to 8: command queue occupancy. Bits 15 to 12: tile index. \\
+\texttt{0x04} & \reg{TILE\_OVF\_CNT} & read & 0 & Matrix commands in which an accumulator overflowed. \\
+\texttt{0x08} & \reg{TILE\_CMD\_CNT} & read & 0 & Commands completed, including rejected ones. \\
+\texttt{0x0C} & \reg{TILE\_CYCLES} & read & 0 & Cycles of the last completed matrix command, drain included. This is the measured $C_{\mathrm{drain}}$ of \cref{eq:gemcycles}. \\
+\shd \texttt{0x10} & \reg{TILE\_CFG} & read/write & 0 & Bit 0 \fld{STEP}: when 1, the tile pauses before every block pass of a matrix command. Bit 8 \fld{GO}: writing 1 runs one more block pass when \fld{STEP} is 1; the bit reads as 0. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Clocks}
+The node has one clock domain, the core clock, which is the clock received on the port selected by \reg{CLK\_SRC}. The transmitter of every link forwards the core clock with its data. The receiver of a link other than the clock source receives a clock that is asynchronous to the core clock; it assembles flits in that clock domain and hands each completed flit to the core domain through a two-stage synchronizer, which is possible because the link carries one flit per two beats and the receiver's input buffer holds two flits.
+
+The clock period shall be written to \reg{CLK\_PERIOD\_NS} whenever the host changes the link clock, before any command that depends on it is sent.
+
+\section{Reset}
+The node has one reset input, the pad \sig{RSTN}, asynchronous and active low. While it is low every register is held at its reset value, every state machine is in its idle state and every link transmitter sends idle beats. The stored data of the memory banks is undefined after reset. The host shall configure a node after reset in this order: \reg{CLK\_PERIOD\_NS}, then \reg{T\_RET\_NS}, then weights.
+
+\section{Requirements}
+\begin{requirements}
+  \item \label{R-reg-map} The registers of \cref{tab:noderegs,tab:tileregs} shall exist with the stated reset values; unlisted addresses shall read as zero.
+  \item \label{R-reg-clk} The core clock shall be the receive clock of the port selected by \reg{CLK\_SRC}; every link transmitter shall forward the core clock.
+  \item \label{R-reg-reset} \sig{RSTN} shall reset every register and state machine and shall be released after the host-port clock is stable.
+\end{requirements}

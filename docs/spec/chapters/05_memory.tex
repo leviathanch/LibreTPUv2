@@ -1,0 +1,123 @@
+\chapter{Memory subsystem}\label{chap:memory}
+
+\section{Memory macro interface}
+\label{sec:macro}
+A tile's storage is a set of memory macros with one read-write port and refresh. The interface of \cref{tab:macro} is the interface of the LibrePDK eDRAM generator's behavioural model \cite{librepdk-edram}; a macro that does not need refresh ties its refresh inputs to inactive and its \sig{ready} output to 1. The interface is normative so that the tile does not depend on the memory technology.
+
+\begin{table}[htbp]
+\centering
+\caption{Memory macro ports.}
+\label{tab:macro}
+\small
+\begin{tabularx}{\textwidth}{@{}lllY@{}}
+\toprule
+\thd \thead{Port} & \thead{Direction} & \thead{Width} & \thead{Function} \\
+\midrule
+\sig{clk} & input & 1 & Core clock. All operations are synchronous to its rising edge. \\
+\sig{rst\_n} & input & 1 & Asynchronous reset, active low. Resets the refresh logic, not the stored data. \\
+\sig{csb} & input & 1 & Chip select, active low. \\
+\sig{web} & input & 1 & Write enable, active low: 0 writes, 1 reads. \\
+\sig{addr} & input & $\lceil\log_2 \pRB\rceil$ & Row address. \\
+\sig{din} & input & $\pWB$ & Write data, one row. \\
+\sig{dout} & output & $\pWB$ & Read data, valid one access time after an accepted read. \\
+\sig{ref\_req} & input & 1 & Refresh request from the tile's controller. \\
+\sig{ref\_busy} & output & 1 & High while a refresh cycle owns the macro. \\
+\sig{ready} & output & 1 & High when the macro accepts a read or write. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Timing parameters}
+Each macro carries the timing parameters of \cref{tab:macrotiming}. They are generated with the macro; the controller shall be generated from them and shall not assume constants.
+\begin{table}[htbp]
+\centering
+\caption{Memory macro timing parameters.}
+\label{tab:macrotiming}
+\small
+\begin{tabularx}{\textwidth}{@{}lL{5.0cm}lYL{2.8cm}@{}}
+\toprule
+\thd \thead{Parameter} & \thead{Meaning} & \thead{R1 value} & \thead{Source} & \thead{Class} \\
+\midrule
+$T_{\mathrm{AA}}$ & Access time, accepted read to valid \sig{dout} & 1.02~ns & Generator timing, extracted netlist, 25~$^\circ$C & Measured (simulated) \\
+$T_{\mathrm{WR}}$ & Write settling time & 0.97~ns & same & Measured (simulated) \\
+$T_{\mathrm{REF}}$ & One refresh cycle, read then write back & 2.19~ns & same & Measured (simulated) \\
+$T_{\mathrm{ret}}$ & Worst-case retention time & 56.8~$\mu$s & same; not characterized above 25~$^\circ$C & Measured (simulated) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Banks and bank layout}
+\label{sec:bank-map}
+A tile has two banks of $\pRB$ rows of $\pWB$ bits. A matrix command reads one bank; the other bank can be written at the same time, which lets the host load the next shard while the tile computes the current one. \Cref{tab:bankmap} fixes the layout of a bank of 512 bytes, which is $\pRB=64$ rows of 8 bytes.
+\begin{table}[htbp]
+\centering
+\caption{Layout of one memory bank of 512 bytes.}
+\label{tab:bankmap}
+\small
+\begin{tabular}{@{}llll@{}}
+\toprule
+\thd \thead{Bytes} & \thead{Size} & \thead{Rows} & \thead{Content} \\
+\midrule
+\shd \texttt{0x000}--\texttt{0x0FF} & 256 bytes & 0--31 & Weight shard, packed in weight blocks (\cref{sec:packing}). \\
+\texttt{0x100}--\texttt{0x17F} & 128 bytes & 32--47 & Activation vectors, vector $v$ at \texttt{0x100} $+\,v\cdot K$, $K$ bytes each. \\
+\shd \texttt{0x180}--\texttt{0x1BF} & 64 bytes & 48--55 & Results. \\
+\texttt{0x1C0}--\texttt{0x1FF} & 64 bytes & 56--63 & Reserved. \\
+\bottomrule
+\end{tabular}
+\end{table}
+A bank's byte address has 10 bits: bit 9 selects the bank, bits 8 to 3 select the row, bits 2 to 0 select the byte.
+
+\subsection{Weight packing}
+\label{sec:packing}
+Weights shall be stored in blocks of $\pN^2$ bytes, in the order in which the tile consumes them: output blocks from left to right, and within an output block the contraction blocks from first to last. Byte $\pN\cdot i+j$ of a block holds $W_{k_0+i,\,j_0+j}$. The host performs this packing; the loader reads the blocks sequentially.
+
+\section{Memory controller}
+\label{sec:memctrl}
+Each bank has a controller that grants the bank to one of three requesters: the tile (block reads, result writes), the packet interface (writes and read-backs from the host), and refresh. A request is held while \sig{ready} is low. The controller shall count the cycles on which the tile waited for refresh and shall make the count readable (\reg{REFRESH\_STAT}).
+
+\section{Refresh scheduling}
+\label{sec:refresh-schedule}
+The controller refreshes a bank one row at a time. It computes two quantities from the parameters of the macro, the clock period $T_{\mathrm{clk}}$ (\reg{CLK\_PERIOD\_NS}) and the retention time $T_{\mathrm{ret}}$ (\reg{T\_RET\_NS}):
+\begin{align}
+  N_{\mathrm{stall}} &= \max\!\left(2,\left\lceil \frac{T_{\mathrm{REF}}}{T_{\mathrm{clk}}}\right\rceil\right), \label{eq:stall}\\
+  N_{\mathrm{int}} &= \max\!\left(4,\left\lfloor \frac{0.5\,T_{\mathrm{ret}}}{\pRB\cdot T_{\mathrm{clk}}}\right\rfloor\right). \label{eq:int}
+\end{align}
+$N_{\mathrm{stall}}$ is the number of cycles a refresh owns the bank; $N_{\mathrm{int}}$ is the number of cycles between two consecutive row refreshes. They follow the generator's rule of refreshing every row within half of the retention time \cite{librepdk-edram}.
+
+A refresh shall be started only when the bank is not being accessed. The tile does not read memory during the compute phase of a block pass, which lasts $B\cdot\pN$ cycles, so a refresh that falls due in that phase costs nothing. A refresh that falls due while a read is pending stalls the tile through the state of \cref{tab:tilefsm}; the stall is counted.
+
+\Cref{tab:refresh} shows the refresh interval and the worst-case overhead for a bank that is accessed continuously, for the two retention values known today. The second row is the value that would result if the retention time at the maximum operating temperature were ten times lower; it is not a measurement.
+\begin{table}[htbp]
+\centering
+\caption{Refresh interval and worst-case overhead for $\pRB=64$ rows at a clock period of 10~ns. Overhead is $N_{\mathrm{stall}}/(N_{\mathrm{int}}+N_{\mathrm{stall}})$.}
+\label{tab:refresh}
+\small
+\begin{tabularx}{\textwidth}{@{}lL{1.9cm}L{1.6cm}lY@{}}
+\toprule
+\thd \thead{$T_{\mathrm{ret}}$} & \thead{$N_{\mathrm{stall}}$} & \thead{$N_{\mathrm{int}}$} & \thead{Overhead} & \thead{Class of $T_{\mathrm{ret}}$} \\
+\midrule
+56.8~$\mu$s & 2 & 44 & 4.35\% & Measured (simulated, 25~$^\circ$C) \\
+\shd 5.68~$\mu$s & 2 & 4 & 33.3\% & Hypothetical, for sensitivity only \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Temperature}
+The retention time falls steeply with temperature. The host supplies the retention time that applies to the operating temperature by writing \reg{T\_RET\_NS}; until an on-chip or board-level measurement exists, the host shall program the value before it loads any weight. The reset value of \reg{T\_RET\_NS} is the 25~$^\circ$C value of \cref{tab:macrotiming}.
+
+\section{Retention measurement on silicon}
+\label{sec:retention-test}
+The chip shall be able to measure its own retention time. The procedure is: disable refresh by clearing \reg{REFRESH\_CTRL}; write a known pattern to a bank; keep the clock running for a time $t$; read the pattern back and count the bytes that changed. Sweeping $t$ and the temperature gives the retention time of the process at each temperature. The retention time used in \reg{T\_RET\_NS} shall come from this measurement when it exists.
+
+\section{Alternative macro}
+The interface of \cref{tab:macro} also fits the reference SRAM macros of the IHP open PDK \cite{ihp-pdk}, which occupy 3.75~$\mu$m$^2$ per bit at $2048\times64$ bits (measured from the macro layout abstract). A tile that instantiates them in place of the generated eDRAM keeps every rule of this chapter except refresh.
+
+\section{Requirements}
+\begin{requirements}
+  \item \label{R-mem-if} A memory macro shall have the ports of \cref{tab:macro} and shall carry the timing parameters of \cref{tab:macrotiming}.
+  \item \label{R-mem-banks} A tile shall have two banks with the layout of \cref{tab:bankmap} and shall read the shard from one bank while the other bank may be written.
+  \item \label{R-mem-pack} Weights shall be packed in blocks in the order of \cref{sec:packing}.
+  \item \label{R-mem-refresh} The controller shall compute $N_{\mathrm{stall}}$ and $N_{\mathrm{int}}$ by \cref{eq:stall,eq:int}, shall refresh a row only when the bank is idle, and shall count the cycles the tile waited.
+  \item \label{R-mem-tret} \reg{T\_RET\_NS} shall be writable by the host and shall reset to the 25~$^\circ$C retention time.
+  \item \label{R-mem-test} Refresh shall be disableable so that the procedure of \cref{sec:retention-test} can be run.
+\end{requirements}

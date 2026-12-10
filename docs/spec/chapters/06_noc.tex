@@ -1,0 +1,147 @@
+\chapter{Network and links}\label{chap:noc}
+
+\section{Flits and packets}
+The unit of transfer is a 16-bit \emph{flit}. A \emph{packet} is an address flit, a control flit and $0$ to $31$ payload flits (\cref{fig:packet}). On a link a flit is sent as two 8-bit beats.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=1cm,y=0.8cm]
+  \small
+  % address flit
+  \node[anchor=east,font=\bfseries] at (-0.3,4.2) {address flit};
+  \fill[navy] (0,3.8) rectangle (3.3,4.6);  \node[text=white] at (1.65,4.2) {DIST\_X};
+  \fill[teal] (3.3,3.8) rectangle (6.6,4.6); \node[text=white] at (4.95,4.2) {DIST\_Y};
+  \fill[rust] (6.6,3.8) rectangle (9.9,4.6); \node[text=white] at (8.25,4.2) {TILE};
+  \fill[slate] (9.9,3.8) rectangle (13.2,4.6); \node[text=white] at (11.55,4.2) {EP};
+  \foreach \x/\t in {0/15,3.3/12,6.6/8,9.9/4,13.2/0} \node[lab,anchor=north] at (\x,3.7) {\t};
+  % control flit
+  \node[anchor=east,font=\bfseries] at (-0.3,2.2) {control flit};
+  \fill[navy] (0,1.8) rectangle (3.3,2.6);   \node[text=white] at (1.65,2.2) {TYPE};
+  \fill[teal] (3.3,1.8) rectangle (6.6,2.6);  \node[text=white] at (4.95,2.2) {SEQ};
+  \fill[rust] (6.6,1.8) rectangle (10.725,2.6); \node[text=white] at (8.66,2.2) {LEN};
+  \fill[slate] (10.725,1.8) rectangle (13.2,2.6); \node[text=white] at (11.96,2.2) {FLG};
+  \foreach \x/\t in {0/15,3.3/12,6.6/8,10.725/3,13.2/0} \node[lab,anchor=north] at (\x,1.7) {\t};
+  % payload
+  \node[anchor=east,font=\bfseries] at (-0.3,0.4) {payload};
+  \draw[slate,fill=mist] (0,0) rectangle (6.6,0.8); \node at (3.3,0.4) {flit 2: word 0, the return address};
+  \draw[slate,fill=mist,dashed] (6.9,0) rectangle (13.2,0.8); \node at (10.05,0.4) {flits 3 to $2+\mathrm{LEN}-1$};
+  \draw[{Stealth}-{Stealth},slate] (0,-0.35) -- (13.2,-0.35);
+  \node[lab,anchor=north] at (6.6,-0.45) {LEN payload flits, $0\le\mathrm{LEN}\le31$};
+\end{tikzpicture}
+\caption{Packet format. The address flit is the routing header, the control flit the type and length, and the payload follows. Numbers below the fields are bit indices.}
+\label{fig:packet}
+\end{figure}
+\FloatBarrier
+
+\subsection{Address flit}
+\begin{notes}
+  \item \fld{DIST\_X[15:12]} and \fld{DIST\_Y[11:8]}: the number of nodes the packet shall still cross in the $+x$ and $+y$ direction to reach its destination. Each router decrements the field of the direction in which it forwards the packet.
+  \item \fld{TILE[7:4]}: the tile index inside the destination node, $t_y\cdot\pk+t_x$.
+  \item \fld{EP[3:0]}: the endpoint inside the destination tile or node: 0 is the tile command queue, 1 the tile registers, 2 the node registers. Other values are reserved and shall be dropped.
+\end{notes}
+Distances are relative to the host, which is the origin of the mesh. A mesh built from one host therefore reaches up to $16\times16$ nodes. The address flit of a reply carries the distance from the destination back to the host, which is the value the host wrote into the return address word of the request (\cref{sec:return}).
+
+\subsection{Control flit}
+\begin{notes}
+  \item \fld{TYPE[15:12]}: packet type (\cref{tab:types}).
+  \item \fld{SEQ[11:8]}: sequence tag, copied into the acknowledgement or reply of the packet.
+  \item \fld{LEN[7:3]}: number of payload flits, 0 to 31.
+  \item \fld{FLG[2:0]}: flags. Bit 0 is NOACK: the receiver shall not answer the packet. Bits 1 and 2 shall be zero.
+\end{notes}
+
+\begin{table}[htbp]
+\centering
+\caption{Packet types.}
+\label{tab:types}
+\small
+\begin{tabularx}{\textwidth}{@{}lL{3.4cm}L{3.0cm}Y@{}}
+\toprule
+\thd \thead{Value} & \thead{Name} & \thead{Direction} & \thead{Meaning} \\
+\midrule
+0 & \cmd{CMD} & host to tile & A tile command (\cref{sec:tilecmds}). \\
+1 & \cmd{REGW} & host to register & Write one 32-bit register. \\
+2 & \cmd{REGR} & host to register & Read one 32-bit register. \\
+3 & \cmd{ACK} & tile or node to host & The command with sequence tag \fld{SEQ} is complete. \\
+4 & \cmd{DATA} & tile or node to host & Payload data: a read-back or a register value. \\
+5 & \cmd{STATUS} & node to host & Asynchronous status; not sent in version 1. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Return address}
+\label{sec:return}
+The first payload word of every request that expects an answer is the 16-bit address flit of that answer. The host sets it to the request's own address flit, so the answer travels back the way the request came. A request with NOACK set omits nothing: the word is still present, so that the payload layout is the same for every packet.
+
+\section{Routing}
+\label{sec:routing}
+Routing is dimension-ordered on the distance fields, in two rules.
+\begin{notes}
+  \item \textbf{Requests} (\cmd{CMD}, \cmd{REGW}, \cmd{REGR}) move in $+x$ until \fld{DIST\_X} is zero, then in $+y$. Inside a node a request first moves to the router on the edge of the direction in which it has distance left; that router sends it over the link of that direction and decrements the field. A request with both distances zero is delivered to \fld{TILE} and \fld{EP} of the node it is in.
+  \item \textbf{Answers} (\cmd{ACK}, \cmd{DATA}, \cmd{STATUS}) move in $-x$ until \fld{DIST\_X} is zero, then in $-y$. A router that forwards an answer over its west or north link decrements the field. An answer with both distances zero is delivered to the node's host port. A node without a host port drops it.
+\end{notes}
+Deterministic dimension-order routing has no cyclic channel dependency, so the network is deadlock-free for any buffer size when each input port serves one packet at a time.
+
+\section{Router}\label{sec:router}
+A router has six ports: north, south, east, west, host and tile. It uses cut-through switching with output reservation:
+\begin{notes}
+  \item An input port accepts a packet only when its buffer is empty. The buffer holds the two header flits.
+  \item Once the address flit has been decoded, the router reserves the output port for the whole packet and forwards the header. It does not grant that output to another packet until the last payload flit has left.
+  \item Payload flits are not buffered; each passes through one pipeline register. Because the output is reserved and the next router has accepted the header only with an empty buffer, every router along the path drains the packet at link rate.
+  \item When several inputs request one output, the grant goes to the lowest port number.
+\end{notes}
+The input buffer of a port holds 32 bits and the pipeline register 16, so a port has 48 flip-flops. A router is generated with the ports its node has. The node of \Rone{} has four, host, west, east and tile, which is 192 flip-flops; a router of all six ports has 288. This matters because a flip-flop is expensive in the cell library of \Rone{} (\cref{sec:area}).
+
+\section{Links}
+\subsection{Signals}
+A link direction carries three signals from the sender to the receiver, \sig{clk}, \sig{d[7:0]} and \sig{en}, and one signal from the receiver back to the sender, \sig{stop} (\cref{tab:link}).
+\begin{table}[htbp]
+\centering
+\caption{Signals of one link direction.}
+\label{tab:link}
+\small
+\begin{tabularx}{\textwidth}{@{}llllY@{}}
+\toprule
+\thd \thead{Signal} & \thead{Driven by} & \thead{Width} & \thead{Synchronous to} & \thead{Function} \\
+\midrule
+\sig{clk} & sender & 1 & --- & Clock forwarded with the data. \\
+\sig{d[7:0]} & sender & 8 & \sig{clk} & Data beat. Bit 7 to 0 of a flit first, then bit 15 to 8. \\
+\sig{en} & sender & 1 & \sig{clk} & 1 on a beat that carries data, 0 on an idle beat. \\
+\sig{stop} & receiver & 1 & \sig{clk} in the receiver & 1 tells the sender not to start a new packet after the one in flight. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+A transmitter shall keep \sig{en} high for a whole packet and shall follow every packet by at least one idle beat, so a receiver that lost alignment finds the next packet boundary.
+
+\subsection{Flow control}
+A receiver shall raise \sig{stop} while its input buffer is not empty. A transmitter shall not start a packet while \sig{stop} is high. The signal crosses the link once; a packet already in flight is unaffected because the receiver has reserved room for it.
+
+\subsection{Timing}
+Links are source-synchronous. The receiver samples \sig{d} and \sig{en} on the rising edge of the forwarded \sig{clk}. \Cref{tab:linktiming} gives the timing that a link shall meet at the pads.
+\begin{table}[htbp]
+\centering
+\caption{Link timing at the pads.}
+\label{tab:linktiming}
+\small
+\begin{tabularx}{\textwidth}{@{}lllY@{}}
+\toprule
+\thd \thead{Parameter} & \thead{Limit} & \thead{Class} & \thead{Note} \\
+\midrule
+Link clock frequency & $\le$ 50~MHz & Target & Nominal clock period 20~ns in \Rone. \\
+Transmitter clock-to-data & $\le$ 6~ns & Target & Measured pad propagation of the pad characterization chip is 5.17~ns from core to pad (\cref{tab:sources}). \\
+Receiver setup and hold & $\ge$ 3~ns each & Target & To be confirmed by timing analysis of the placed design. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Error handling}
+Version 1 has no link-level error detection. A packet whose format is invalid (\fld{LEN} below the minimum of its type, an unknown type, a reserved endpoint) shall be dropped and counted in \reg{PKT\_DROP\_CNT}. Link-level error detection is an open item (\cref{chap:open-items}).
+
+\section{Requirements}
+\begin{requirements}
+  \item \label{R-noc-format} Packets shall have the format of \cref{fig:packet} and the types of \cref{tab:types}.
+  \item \label{R-noc-return} Every request shall carry its return address in payload word 0.
+  \item \label{R-noc-routing} Requests and answers shall be routed by the two rules of \cref{sec:routing}.
+  \item \label{R-noc-router} A router shall use cut-through switching with output reservation as described in \cref{sec:router} and shall grant a contested output to the lowest port number.
+  \item \label{R-noc-link} A link direction shall have the signals of \cref{tab:link}, shall send a flit as two beats with the low byte first, and shall leave an idle beat after every packet.
+  \item \label{R-noc-drop} An invalid packet shall be dropped and counted; it shall not be acknowledged.
+\end{requirements}

@@ -1,0 +1,99 @@
+\chapter{Command set and programming model}\label{chap:commands}
+
+\section{Model}
+The host programs a tile by sending packets to its command queue (endpoint 0) or its registers (endpoint 1). Commands are executed in arrival order. Every command ends with an \cmd{ACK} packet that carries the command's \fld{SEQ}, unless the command set NOACK. An \cmd{ACK} is sent after the command's results are written to memory, so a later read-back of the results is always consistent.
+
+A tile's command queue holds $Q_{\mathrm{cmd}}=4$ command headers of 64 bits each (opcode, sequence tag and the three argument words). A command arriving at a full queue stalls the router's input port until the queue has room; the tile signals this through the router's \sig{stop} path, and the host does not need to know the queue depth.
+
+\section{Tile commands}
+\label{sec:tilecmds}
+A \cmd{CMD} packet carries one command. \Cref{tab:cmdwords} gives the meaning of its payload words; \Cref{tab:cmdops} gives the opcodes. Word 0 is always the return address.
+\begin{table}[htbp]
+\centering
+\caption{Payload words of a tile command.}
+\label{tab:cmdwords}
+\small
+\begin{tabularx}{\textwidth}{@{}llY@{}}
+\toprule
+\thd \thead{Word} & \thead{Name} & \thead{Content} \\
+\midrule
+0 & Return address & Address flit of the \cmd{ACK}. \\
+1 & Header & Bits 15 to 12: opcode (\cref{tab:cmdops}). Bits 11 to 0: opcode-specific. \\
+2 and following & Arguments and data & Opcode-specific. Unused words are absent; \fld{LEN} gives the number of words. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Tile command opcodes and arguments.}
+\label{tab:cmdops}
+\small
+\begin{tabularx}{\textwidth}{@{}lL{2.2cm}L{7.4cm}Y@{}}
+\toprule
+\thd \thead{Opcode} & \thead{Name} & \thead{Arguments after word 1} & \thead{Effect} \\
+\midrule
+\shd 0 & \cmd{WWR} & Word 1, bits 8 to 2: \fld{BANK} (bit 6) and \fld{ROW} (bits 5 to 0). Words 2 on: row data, 4 words per row, rows in ascending order. &
+Writes whole rows of one bank. \fld{LEN} shall be $2+4r$ with $r$ the number of rows, 1 to 7. The rows shall not run past the end of the bank. \\
+\shd 1 & \cmd{GIN} & Word 1, bits 9 to 0: byte address in the activation region of a bank. Words 2 on: bytes, two per word. &
+Writes activation bytes. The write shall stay inside the activation region of one bank. \\
+\shd 2 & \cmd{GEM} & Word 1, bits 15 to 10: $K/\pN$ (1 to 32). Bits 9 to 5: $J/\pN$ (1 to 16). Bits 4 to 1: $B-1$. Bit 0: bank. Word 2: vector unit control, bits 3 to 0 \fld{shift}, bit 4 \fld{relu}, bit 5 \fld{sat}. Word 3, bits 5 to 0: byte offset of the results inside the results region. &
+Computes \cref{eq:shard} for the shard of the selected bank (\cref{sec:gem}) and writes $B\cdot J$ results. \\
+\shd 3 & \cmd{RD} & Word 1, bits 9 to 0: byte address. Word 2, bits 7 to 0: byte count, 1 to 62. &
+Reads bytes from the bank and answers with one \cmd{DATA} packet that holds the bytes, two per word. \\
+\shd 4 & \cmd{TST} & Word 1, bits 7 to 0: test number. &
+Runs a built-in self-test and reports its result in the \cmd{ACK} status word (\cref{tab:ack}). Test 0: write and read back a walking pattern through the array. Test 1: retention check of one bank with refresh disabled. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Acknowledgement}
+\label{sec:ack}
+An \cmd{ACK} carries the words of \cref{tab:ack}.
+\begin{table}[htbp]
+\centering
+\caption{Payload of an acknowledgement.}
+\label{tab:ack}
+\small
+\begin{tabularx}{\textwidth}{@{}llY@{}}
+\toprule
+\thd \thead{Word} & \thead{Name} & \thead{Content} \\
+\midrule
+0 & Status & Bit 0: accumulator overflow occurred during the command. Bit 1: the command was rejected as invalid. Bit 2: the self-test passed. Bits 15 to 8: the tile control state at completion. \\
+1 and 2 & Cycles & Core cycles the command took, low word first. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Register access}\label{sec:regaccess}
+\cmd{REGW} and \cmd{REGR} address endpoint 1 (tile registers) or 2 (node registers). Their payload is: word 0 the return address, word 1 bits 15 to 0 the byte address of the register, words 2 and 3 the low and high data word for \cmd{REGW}. A \cmd{REGR} is answered by a \cmd{DATA} packet with two payload words. A \cmd{REGW} is answered by an \cmd{ACK} unless NOACK is set.
+
+\section{Programming a layer}
+\label{sec:programming}
+The host computes one layer of a model as follows.
+\begin{notes}
+  \item It splits each weight matrix along $K$ and $J$ into shards that obey \cref{sec:shard}, packs each shard (\cref{sec:packing}) and writes it to a bank with \cmd{WWR}.
+  \item It writes the activation vectors of the layer's input to the same bank with \cmd{GIN}.
+  \item It sends \cmd{GEM}. It loads the next shard into the other bank meanwhile.
+  \item It reads the results with \cmd{RD} and sends them onward, as activations of the next layer, or reduces them.
+\end{notes}
+When a matrix is split along $K$, each tile returns a partial \sig{INT32} sum; the host sends \cmd{GEM} with \fld{sat} clear and sums the partial results. When a matrix is split along $J$, each tile returns final results.
+
+\subsection{Worked example}
+A layer with $K=16$ and $J=16$ runs on one tile with $B=4$ vectors and results in \sig{INT8} after a shift of 2 and rectification.
+\begin{notes}
+  \item Shard: 256 weights = 16 blocks of 16 bytes = 32 rows. \cmd{WWR} packets of 4 rows each: 8 packets of \fld{LEN} $=2+16=18$ payload words.
+  \item Activations: 4 vectors of 16 bytes = 64 bytes = 8 rows at \texttt{0x100}. Two \cmd{GIN} packets of 4 rows (32 bytes = 16 words, \fld{LEN} 18).
+  \item \cmd{GEM}: word 1 = $K/\pN=4$ in bits 15 to 10, $J/\pN=4$ in bits 9 to 5, $B-1=3$ in bits 4 to 1, bank 0. Word 2 = \fld{shift} 2, \fld{relu} 1, \fld{sat} 1. Word 3 = 0. \fld{LEN} = 4.
+  \item The tile runs $4\times4=16$ block passes, each of $3+5\cdot4=23$ cycles, 368 cycles before drain (\cref{eq:gemcycles}), and writes $4\times16=64$ bytes of results to \texttt{0x180}--\texttt{0x1BF}.
+  \item The host reads the 64 results with two \cmd{RD} commands of 32 bytes.
+\end{notes}
+
+\section{Requirements}
+\begin{requirements}
+  \item \label{R-cmd-order} A tile shall execute commands in arrival order and shall send the \cmd{ACK} of a command only after its results are written.
+  \item \label{R-cmd-formats} The tile commands shall have the word layouts of \cref{tab:cmdwords,tab:cmdops}.
+  \item \label{R-cmd-reject} A command whose arguments are out of range shall be rejected: nothing is written, bit 1 of the \cmd{ACK} status word is set, and \fld{SEQ} is echoed.
+  \item \label{R-cmd-ack} An \cmd{ACK} shall carry the words of \cref{tab:ack}.
+  \item \label{R-cmd-reg} \cmd{REGW} and \cmd{REGR} shall use the payload layout of \cref{sec:regaccess} and shall address the registers of \cref{chap:registers}.
+\end{requirements}

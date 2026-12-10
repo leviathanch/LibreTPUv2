@@ -1,0 +1,42 @@
+\chapter{Introduction}\label{chap:intro}
+
+\section{Purpose}
+This document specifies the LibreTPU architecture, version \specver: the arithmetic formats, the compute tile, the memory subsystem and its refresh, the network and its links, the command set, the register map, and the physical realization. It is written so that an RTL implementer, a software author and a silicon flow engineer can each work from it independently, and so that it can be published as a stand-alone specification.
+
+\section{Source documents}
+The architecture was derived from two project documents, which remain in the repository root:
+\begin{notes}
+  \item \emph{Open-Source eDRAM Systolic TPU Architecture and PyTorch Integration Plan} \cite{pytorch-plan}. It describes a weight-stationary systolic array with double-buffered eDRAM per core, a vector unit coupled to the array output, hardware command queues, a scatter-gather DMA engine, a PCIe endpoint and the PyTorch integration stack.
+  \item \emph{Evolutionary Optimization and Thermodynamic Scaling of the LibreTPU Distributed Architecture} \cite{distributed-architecture}. It describes a decentralized mesh without a management core, gain-cell eDRAM with temperature-adaptive refresh, adaptive routing with straggler handling, a central controller that maps a model onto the mesh, and packaging.
+\end{notes}
+Where the two documents differ, \cref{sec:reconciliation} records the decision.
+
+\section{Scope and status}
+\label{sec:scope}
+This version covers the digital architecture and its first realization. It \emph{does not} cover the following, which are deferred to later versions and are listed in \cref{chap:software}: a PCIe transport and its DMA engine, adaptive and straggler-aware routing, analog in-memory compute, on-chip temperature sensing, and the PyTorch device integration.
+
+\section{Normative language}
+Key words \textbf{shall}, \textbf{shall not}, \textbf{should}, \textbf{should not}, \textbf{may} and \textbf{must} in this document are to be interpreted as described in RFC~2119~\cite{rfc2119} and RFC~8174~\cite{rfc8174} when, and only when, they appear in bold.
+
+Numbered paragraphs are requirements. Each chapter that defines behaviour ends with its requirements. Each requirement carries an identifier of the form \textbf{R-\emph{chapter}.\emph{number}} that other documents may cite.
+
+\section{Value classes}
+Every number in this document belongs to one of three classes, and tables name the class for every value.
+\begin{table}[htbp]
+\centering
+\caption{Value classes used in this document.}
+\label{tab:valueclasses}
+\small
+\begin{tabularx}{\textwidth}{@{}lL{2.4cm}Y@{}}
+\toprule
+\thd \thead{Class} & \thead{Meaning} & \thead{Source} \\
+\midrule
+Measured & Read from a characterization, a layout or a simulation of an existing artifact. & The source is named next to the value and listed in \cref{tab:sources}. \\
+Estimated & Computed from measured values by a stated formula, without placement, routing or timing closure. & The formula is given next to the value. \\
+Target & A value the implementation shall meet or shall not exceed. & This document; compliance is checked by the verification of \cref{chap:status}. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Terms}
+A \emph{node} is one chip. A \emph{tile} is one systolic array with its memory and control. The \emph{mesh} is the set of nodes connected by links. The \emph{host} is the controller attached to the mesh. A \emph{packet} is the unit of communication. A \emph{shard} is the rectangle of one weight matrix that a tile computes in one matrix command. \Cref{chap:glossary} lists all terms.

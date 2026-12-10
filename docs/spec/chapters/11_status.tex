@@ -1,0 +1,47 @@
+\chapter{Verification and status}\label{chap:status}
+
+\section{Verification levels}
+Each requirement of this specification is checked at one of the levels of \cref{tab:verification}.
+\begin{table}[htbp]
+\centering
+\caption{Verification levels.}
+\label{tab:verification}
+\small
+\begin{tabularx}{\textwidth}{@{}lL{5.6cm}Y@{}}
+\toprule
+\thd \thead{Level} & \thead{What is checked} & \thead{How} \\
+\midrule
+Unit & Processing element, formats, vector unit, router, loader & Simulation of the Chisel source against a software model. \\
+Tile & Block pass timing (\cref{tab:pass}), matrix command (\cref{eq:gemcycles}), shard rules, command acknowledgement & Tile simulation against a software matrix multiply. \\
+Memory & Refresh scheduling (\cref{eq:stall,eq:int}), bank layout, ping-pong operation, stall counting & Simulation with the generator's behavioural memory model, which loses data that is not refreshed. \\
+Node and mesh & Packet format, routing rule, register access, the bring-up tests of \cref{chap:physical} & Node simulation with a model of the host and of neighbouring nodes. \\
+Synthesis & synthesizable subset, cell count, area & Verilator lint, the Yosys probe, and mapping with the cell library. \\
+Silicon & The bring-up tests of \cref{chap:physical}, retention over temperature & Bench tests driven by the host controller. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Implementation}
+The implementation is a Chisel project in the repository. \Cref{tab:impl} maps the blocks of this specification to its modules and states their status on the date of this draft. ``Exists'' means the module is written, simulated and emitted; it does not mean that it meets this specification.
+\begin{table}[htbp]
+\centering
+\caption{Implementation status.}
+\label{tab:impl}
+\small
+\begin{tabularx}{\textwidth}{@{}L{3.4cm}L{5.8cm}L{1.9cm}Y@{}}
+\toprule
+\thd \thead{Block} & \thead{Chisel module} & \thead{Status} & \thead{Note} \\
+\midrule
+Processing element (\cref{sec:pe}) & \file{libretpu.compute.Pe} & Exists & Unsigned 8-bit multiply and 24-bit accumulate; signed arithmetic, saturation and the overflow flag of \cref{chap:formats} are not implemented. \\
+Vector unit, array, loader, tile control & \file{libretpu.compute.SystolicArray}, \file{libretpu.compute.Vpu}, \file{libretpu.tile.Tile} & Not started & \\
+Memory controller and refresh & \file{libretpu.mem.EdramController} & Not started & \\
+Router and links & \file{libretpu.noc.Router}, \file{libretpu.link.Link} & Not started & \\
+Command set and registers & \file{libretpu.common.RegMap}, tile command unit & Not started & \\
+Emission to SystemVerilog & \file{libretpu.EmitVerilog} & Exists & Emits one module to \file{generated/}. \\
+Flow project & Highway project for \Rone & Not started & \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Measured inputs of this draft}
+The measured values of this draft come from the sources of \cref{tab:sources}. They were produced with the tools and files available at the date of the draft and are repeated here so that a reader can reproduce them.

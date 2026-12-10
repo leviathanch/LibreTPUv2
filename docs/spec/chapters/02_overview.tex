@@ -1,0 +1,119 @@
+\chapter{Architecture overview}\label{chap:overview}
+
+\section{Reconciliation of the source documents}\label{sec:reconciliation}
+The two source documents describe one architecture from two points of view. \Cref{tab:reconciliation} records how this specification merges them.
+\begin{table}[htbp]
+\centering
+\caption{Decisions taken where the source documents differ.}
+\label{tab:reconciliation}
+\small
+\begin{tabularx}{\textwidth}{@{}lL{4.4cm}L{4.6cm}Y@{}}
+\toprule
+\thd \thead{Topic} & \thead{PyTorch plan \cite{pytorch-plan}} & \thead{Distributed architecture \cite{distributed-architecture}} & \thead{Decision in this specification} \\
+\midrule
+Host & PCIe card that PyTorch sees as a device. & Central controller on a mesh of chips. & The command set is carried by packets, so it is independent of the transport. Version 1 uses a parallel link between the host and the nodes. PCIe is deferred. \\
+Control & Hardware command queues; no processor described. & Management core removed; control left to state machines. & No processor core. A node is controlled by state machines only. \\
+Compute & Digital weight-stationary array, INT8, FP16 and BF16. & Analog multiply-accumulate in the memory sense amplifiers. & Digital array in INT8. The analog array is not part of version 1. \\
+Memory & Per-core eDRAM, double buffered, refresh in windows between tile sweeps. & Gain-cell eDRAM with temperature-dependent refresh. & The memory macro is defined by its interface, which includes refresh. The controller keeps the refresh interval from a temperature-dependent value supplied by the host. \\
+Network & DMA address decode into core memories. & Two-dimensional mesh with adaptive routing and straggler handling. & Two-dimensional mesh with deterministic routing in version 1. Adaptive routing needs virtual channels and is deferred. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+\FloatBarrier
+
+\section{Structure}
+\label{sec:structure}
+A LibreTPU system has three levels (\cref{fig:system,fig:node}).
+\begin{notes}
+  \item The \emph{mesh} connects nodes with links. Every link carries packets in both directions.
+  \item A \emph{node} is one chip. It holds $\pk\times\pk$ tiles, one router per tile, and link ports. In \Rone{} a node holds one tile.
+  \item A \emph{tile} is a weight-stationary $\pN\times\pN$ array with a vector unit, two memory banks and a control state machine.
+\end{notes}
+The host attaches to one node. It splits each weight matrix into shards, writes each shard into a tile's memory, starts the tile's matrix command, reads the results back, and sums partial results when a matrix was split along its contraction dimension.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=10mm]
+  \node[hw,minimum width=28mm,minimum height=16mm] (host) {host\\controller};
+  \node[block,minimum width=33mm,minimum height=22mm,right=of host] (n0) {};
+  \node[font=\small\bfseries,anchor=north] at ([yshift=-1mm]n0.north) {node (0,0)};
+  \node[memblk,minimum width=14mm,minimum height=9mm] (t0) at (n0.center) {tile};
+  \node[block,minimum width=33mm,minimum height=22mm,right=of n0] (n1) {};
+  \node[font=\small\bfseries,anchor=north] at ([yshift=-1mm]n1.north) {node (1,0)};
+  \node[memblk,minimum width=14mm,minimum height=9mm] (t1) at (n1.center) {tile};
+  \draw[arr] (host.east) -- node[above,lab]{links} (n0.west);
+  \draw[arr] (n0.east) -- (n1.west);
+  \draw[arr,dashed] (n1.east) -- ++(1.4,0) node[right,lab]{chain continues east};
+\end{tikzpicture}
+\caption{System level. The host is attached to one node; nodes form a mesh. In version 1 the mesh is a chain that grows eastward from the host.}
+\label{fig:system}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \node[port,minimum width=17mm] (w) at (0,0)    {WEST link};
+  \node[port,minimum width=17mm] (n) at (0,2.6)  {NORTH link};
+  \node[port,minimum width=17mm] (s) at (0,-2.6) {SOUTH link};
+  \node[port,minimum width=17mm] (e) at (5.6,0)   {EAST link};
+  \node[port,minimum width=17mm] (h) at (2.8,2.6) {HOST link};
+  \node[block,fill=navy!15,minimum width=20mm] (r) at (2.8,0) {router};
+  \node[block,minimum width=30mm] (fsm) at (2.8,-2.0) {tile control};
+  \node[block,minimum width=22mm] (vpu) at (2.8,-3.9) {vector unit};
+  \node[block,minimum width=40mm] (mem) at (2.8,-5.8) {memory banks and refresh};
+  \node[block,minimum width=20mm] (ld) at (6.2,-2.0) {block loader};
+  \node[block,minimum width=22mm] (arr) at (6.2,-3.9) {array $N\times N$};
+  \draw[arr] (w) -- (r);
+  \draw[arr] (e) -- (r);
+  \draw[arr] (h) -- (r);
+  \draw[arr] (n.south) -- (r.north west);
+  \draw[arr] (s.north) -- (r.south west);
+  \draw[arr] (r) -- (fsm);
+  \draw[arr] (fsm) -- (ld);
+  \draw[arr] (ld) -- (arr);
+  \draw[arr] (arr) -- (vpu);
+  \draw[arr] (vpu) -- (mem);
+  \draw[tarr] (mem.north east) -- (ld.south);
+\end{tikzpicture}
+\caption{Node level. One router per tile, five link directions, and the tile with its loader, array, vector unit and memory. The tile control starts every block pass; the loader reads the weight block from memory; results pass through the vector unit into memory.}
+\label{fig:node}
+\end{figure}
+\FloatBarrier
+
+\section{Design rules}
+The architecture follows five rules. They constrain every later chapter.
+\begin{notes}
+  \item \textbf{No processor.} Every control function is a state machine that is specified in this document.
+  \item \textbf{Weights live in memory, not in the array.} The array holds one $\pN\times\pN$ weight block at a time. The memory banks hold the shard, so one tile computes matrices of any size.
+  \item \textbf{Everything travels as a packet.} Commands, results, status and register access use one packet format and one routing rule.
+  \item \textbf{Completion is an acknowledged packet.} A command is complete when its acknowledgement has been sent. There are no interrupt lines.
+  \item \textbf{Parameters, not constants.} Array size, memory geometry and queue depths are parameters of one configuration object; version 1 fixes one value set, \Rone.
+\end{notes}
+
+\section{Parameters}
+\label{sec:parameters}
+\Cref{tab:params} lists the parameters. The value column gives \Rone.
+\begin{table}[htbp]
+\centering
+\caption{Architecture parameters.}
+\label{tab:params}
+\small
+\begin{tabularx}{\textwidth}{@{}lL{5.4cm}L{3.3cm}c@{}}
+\toprule
+\thd \thead{Parameter} & \thead{Meaning} & \thead{Allowed values} & \thead{R1} \\
+\midrule
+$\pN$ & Rows and columns of the systolic array & 4 to 64, power of two & 4 \\
+$\pk$ & Tiles per node side; a node holds $\pk^2$ tiles & 1 to 4 & 1 \\
+$\pRB$ & Rows of one memory bank & 32 to 256 & 64 \\
+$\pWB$ & Width of one memory row, in bits & 32 or 64 & 64 \\
+\shd Bank count & Memory banks per tile & 2 & 2 \\
+$B_{\max}$ & Activation vectors per weight block in one matrix command & 1 to 16 & 4 \\
+$L_{\max}$ & Payload flits per packet & 31 & 31 \\
+$Q_{\mathrm{cmd}}$ & Tile command queue entries, 64 bits each & 4 to 32 & 4 \\
+$f_{\mathrm{clk}}$ & Core clock & $\le$ 100~MHz (target) & 50~MHz (target) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Parameters of a realization}
+A \emph{realization profile} assigns values to the parameters and fixes the physical building blocks. \Rone{} is the first profile: one tile with $\pN=4$ per node, two memory banks of $64\times64$ bits, and the process, cell library and memory generator of \cref{chap:physical}. A profile does not change the command set, the packet format or the register map.

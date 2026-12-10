@@ -1,0 +1,66 @@
+% Shared macros, colours and environments for the LibreTPU specification.
+
+% ---------- colours (muted, print-safe) ----------
+\definecolor{navy}{HTML}{1F3A5F}
+\definecolor{teal}{HTML}{1B7F79}
+\definecolor{rust}{HTML}{B5561E}
+\definecolor{slate}{HTML}{4A5560}
+\definecolor{mist}{HTML}{EEF2F6}
+\definecolor{pale}{HTML}{F7F9FB}
+
+\hypersetup{linkcolor=navy,urlcolor=teal,citecolor=navy}
+
+% ---------- notation macros ----------
+\newcommand{\sig}[1]{\texttt{#1}}            % signal, port or pin name
+\newcommand{\reg}[1]{\texttt{#1}}            % register
+\newcommand{\cmd}[1]{\texttt{#1}}            % packet type or command opcode
+\newcommand{\fld}[1]{\texttt{#1}}            % bit field name
+\newcommand{\param}[1]{\textit{#1}}          % architecture parameter
+\newcommand{\file}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\Rone}{profile~R1}
+\newcommand{\specver}{1.0}
+
+% parameters
+\newcommand{\pN}{\param{N}}
+\newcommand{\pk}{\param{k}}
+\newcommand{\pRB}{\param{R\_B}}
+\newcommand{\pWB}{\param{W\_B}}
+
+% ---------- requirement lists ----------
+% \begin{requirements} ... \item[Label] text  -> R-<chapter>.<n>, referenceable with \label
+\newlist{requirements}{enumerate}{1}
+\setlist[requirements]{label=\textbf{R-\thechapter.\arabic*},ref=R-\thechapter.\arabic*,leftmargin=3.6em,itemsep=2pt,topsep=4pt,labelwidth=3.2em,align=left}
+\newlist{notes}{itemize}{1}
+\setlist[notes]{label=\textendash,leftmargin=1.6em,itemsep=1pt,topsep=3pt}
+
+% ---------- table helpers ----------
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{C}[1]{>{\centering\arraybackslash}p{#1}}
+\newcolumntype{R}[1]{>{\raggedleft\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcommand{\thead}[1]{\textcolor{white}{\textbf{#1}}}
+\newcommand{\thd}{\rowcolor{navy}} % table header row: \thd \thead{..} & ... \\
+\newcommand{\shd}{\rowcolor{mist}}  % shaded row
+
+% ---------- code listing style ----------
+\lstset{
+  basicstyle=\ttfamily\small,
+  breaklines=true,
+  frame=none,
+  aboveskip=4pt,
+  belowskip=4pt,
+  columns=fullflexible,
+  keepspaces=true,
+}
+
+% ---------- TikZ styles ----------
+\tikzset{
+  block/.style={draw=navy,fill=pale,rounded corners=2pt,minimum height=8mm,align=center,font=\small,inner sep=4pt},
+  memblk/.style={draw=teal,fill=teal!8,rounded corners=1pt,minimum height=8mm,align=center,font=\small,inner sep=4pt},
+  hw/.style={draw=slate,fill=mist,minimum height=8mm,align=center,font=\small,inner sep=4pt},
+  port/.style={draw=slate,fill=white,rounded corners=1pt,minimum height=7mm,align=center,font=\small,inner sep=3pt},
+  arr/.style={-{Stealth[length=2.5mm]},thick,navy},
+  rarr/.style={-{Stealth[length=2.5mm]},thick,rust},
+  tarr/.style={-{Stealth[length=2.5mm]},thick,teal},
+  lab/.style={font=\footnotesize,text=slate,align=center},
+}

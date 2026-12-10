@@ -1,0 +1,23 @@
+\chapter{Software architecture}\label{chap:software}
+This chapter is informative. It describes the software that drives a mesh and the parts of the source documents that are deferred.
+
+\section{Host controller}
+The host controller is a program on the computer attached to the mesh. In the source document on the distributed architecture it runs on a single-board computer; a small FPGA that speaks the link protocol serves as well. The controller shall provide the following functions, in this order of use.
+\begin{notes}
+  \item \textbf{Enumeration.} Send a \cmd{REGR} for \reg{CHIP\_ID} to each distance along the chain until no answer arrives, which gives the number of nodes.
+  \item \textbf{Configuration.} For each node: write \reg{CLK\_PERIOD\_NS} and \reg{T\_RET\_NS}.
+  \item \textbf{Packing.} Split a layer's weight matrix into shards (\cref{sec:shard}), pack each shard (\cref{sec:packing}) and keep track of which shard went to which tile and bank.
+  \item \textbf{Execution.} Send \cmd{WWR}, \cmd{GIN} and \cmd{GEM} packets, match each \cmd{ACK} by its sequence tag, and read results with \cmd{RD}.
+  \item \textbf{Reduction.} Sum partial results of a matrix that was split along its contraction dimension, apply the scale factor of the next layer, and write the next layer's activations.
+\end{notes}
+The controller also provides the link transport: it drives the host port and receives the host port's transmit lines. The command set does not depend on it, so a different transport can be added later without changing the nodes.
+
+\section{Deferred functions}
+The following functions of the source documents are not part of version 1 and remain valid goals.
+\begin{notes}
+  \item \textbf{PCIe transport and DMA} \cite{pytorch-plan}. The packet format and the command set are carried unchanged; a node would add a descriptor-driven DMA engine that writes packets into the mesh on behalf of a host computer. This requires a PCIe PHY, which the open PDK does not provide.
+  \item \textbf{PyTorch integration} \cite{pytorch-plan}. The PyTorch device interface calls the same controller functions: pack, execute and reduce. It can be built on the controller of this version.
+  \item \textbf{Adaptive routing and straggler handling} \cite{distributed-architecture}. The routing of \cref{sec:routing} is deterministic. Adaptive routing needs virtual channels per input port and a deadlock proof; it can be added to the router without changing the packet format, because the routing decision is local.
+  \item \textbf{In-router reduction} \cite{distributed-architecture}. Summing partial results while they travel through the mesh removes the reduction on the host. It needs a wider flit or a second packet type and is not in version 1.
+  \item \textbf{Analog in-memory compute} \cite{distributed-architecture}. Not specified.
+\end{notes}

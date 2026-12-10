@@ -1,0 +1,44 @@
+\chapter{Sources of the measured values}\label{app:sources}
+\Cref{tab:sources} lists every measured value of this document, with the artifact it was read from. A value is repeated after its source changes.
+
+\begin{table}[htbp]
+\centering
+\caption{Sources of measured values.}
+\label{tab:sources}
+\small
+\begin{tabularx}{\textwidth}{@{}L{3.6cm}L{2.6cm}L{3.0cm}Y@{}}
+\toprule
+\thd \thead{Value} & \thead{Quantity} & \thead{Class} & \thead{Source} \\
+\midrule
+0.417~mm$^2$ & Cell area of one mapped INT8 PE (833 cells) & Measured &
+Mapping of the emitted \file{Pe.sv} with Yosys 0.70 and ABC against the liberty file of the \file{pico\_lib\_SG13G2\_1.2v} release, standard mapping script, in the GNU Highway image; 10 December 2026. Before placement and routing. \\
+\shd 3284, 348, 153~$\mu$m$^2$ & Area of \reg{DFFX1}, \reg{NAND2}, \reg{INVX1} & Measured & Cell areas in the same liberty file. \\
+13.44~$\mu$m $\times$ 16.00~$\mu$m & eDRAM bitcell, SG13G2 & Measured (layout) & LibrePDK eDRAM generator documentation, table of the 4$\times$4 macro, LibrePDK revision 6de2b3c of 9 December 2026 \cite{librepdk-edram}. Magic DRC clean. \\
+\shd 1.02~ns, 0.97~ns, 2.19~ns & Access, write and refresh time of the eDRAM macro & Measured (simulated) & Same documentation, full-macro timing table: extracted netlist, typical corner, 25~$^\circ$C. \\
+56.8~$\mu$s & Worst-case retention time of the eDRAM cell & Measured (simulated) & Same documentation, retention table; the generator's derived value is 56\,783~ns. \\
+\shd 0.4916~mm$^2$, 3.75~$\mu$m$^2$ & Area of the IHP $2048\times64$ SRAM macro, area per bit & Measured (layout) & Macro abstract (\file{lef}) of the IHP open PDK, directory \file{libs.ref/sg13g2\_sram} \cite{ihp-pdk}. \\
+5.17~ns & Propagation from the core to the bonding pad & Measured (simulated) & Chip-level simulation of the LibrePDK pad characterization test chip \cite{librepdk-pads}. \\
+\shd none & SerDes or PCIe PHY in the open PDK & Fact & Contents of the IHP open PDK reference libraries: I/O, primitives, SRAM and standard cells only \cite{ihp-pdk}. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\addcontentsline{toc}{chapter}{Bibliography}
+\sloppy
+\begin{thebibliography}{99}\small
+\bibitem{pytorch-plan} LibreTPU Project. \emph{Open-Source eDRAM Systolic TPU Architecture and PyTorch Integration Plan}. Project document, repository \texttt{designs/libretpuv2}, 2026.
+\bibitem{distributed-architecture} LibreTPU Project. \emph{Evolutionary Optimization and Thermodynamic Scaling of the LibreTPU Distributed Architecture}. Project document, repository \texttt{designs/libretpuv2}, 2026.
+\bibitem{rfc2119} S.~Bradner. \emph{Key words for use in RFCs to Indicate Requirement Levels}. RFC 2119, IETF, March 1997.
+\bibitem{rfc8174} B.~Leiba, A.~Ambler. \emph{Ambiguity of Uppercase vs Lowercase in RFC Key Words}. RFC 8174, IETF, May 2017.
+\bibitem{tpuv1} N.~P. Jouppi et al. \emph{In-Datacenter Performance Analysis of a Tensor Processing Unit}. ACM/IEEE International Symposium on Computer Architecture (ISCA), 2017.
+\bibitem{librepdk} LibreSilicon. \emph{LibrePDK}. \url{https://gitlab.libresilicon.com/generator-tools/librepdk}.
+\bibitem{librepdk-edram} LibreSilicon. \emph{LibrePDK Native 2T1C eDRAM Generator}. LibrePDK documentation, \file{docs/LibrePDK\_eDRAM\_Generator}, revision 6de2b3c, 2026.
+\bibitem{librepdk-pads} LibreSilicon. \emph{LibrePDK Pad Characterization Test Chip}. LibrePDK documentation, \file{docs/LibrePDK\_Pad\_Characterization\_Test\_Chip}, 2026.
+\bibitem{librestandardcells} LibreSilicon. \emph{LibreStandardCells}. \url{https://gitlab.libresilicon.com/leviathan/librestandardcells}.
+\bibitem{highway} LibreSilicon. \emph{GNU Highway, a project manager for VLSI flows}. \url{https://gitlab.libresilicon.com/leviathan/highway}.
+\bibitem{ihp-pdk} IHP GmbH. \emph{IHP-Open-PDK, SG13G2}. \url{https://github.com/IHP-GmbH/IHP-Open-PDK}.
+\bibitem{coriolis} LIP6 Laboratory. \emph{Coriolis, a place-and-route tool}. \url{https://coriolis.lip6.fr}.
+\bibitem{chisel} CHIPS Alliance. \emph{Chisel}. \url{https://github.com/chipsalliance/chisel}.
+\bibitem{circt} LLVM Project. \emph{CIRCT, Circuit IR Compilers and Tools}. \url{https://circt.llvm.org}.
+\end{thebibliography}
+\fussy

@@ -1,0 +1,47 @@
+\chapter{Data formats and arithmetic}\label{chap:formats}
+
+\section{Integers}
+All operands and results are two's-complement integers.
+\begin{notes}
+  \item Weights and activations are 8-bit (\sig{INT8}), range $-128$ to $+127$.
+  \item A product of two \sig{INT8} values is exact in 16 bits: $-16384$ to $+16384$.
+  \item Partial sums and results accumulate in 32 bits (\sig{INT32}), range $-2^{31}$ to $2^{31}-1$.
+  \item Memory words, link beats and packet flits are unsigned containers for these values.
+\end{notes}
+
+\section{Accumulation and overflow}
+\label{sec:accumulate}
+An accumulator shall saturate at the \sig{INT32} limits and shall set a sticky overflow flag when any addition would have left the range. The flag is cleared at the start of each matrix command. A matrix command with $\pN\times\pN=16$ accumulators can take up to $2^{31}/16384 = 131\,072$ worst-case products before saturation, which is more than the $K\le128$ rows a shard can have (\cref{sec:bank-map}).
+
+\section{Vector unit operations}
+The vector unit applies one operation to every accumulated result before it is written to memory. \Cref{tab:vpu} lists the operations in order of application.
+\begin{table}[htbp]
+\centering
+\caption{Vector unit operations.}
+\label{tab:vpu}
+\small
+\begin{tabularx}{\textwidth}{@{}llY@{}}
+\toprule
+\thd \thead{Step} & \thead{Control field} & \thead{Operation} \\
+\midrule
+1 & \fld{shift[3:0]} & Arithmetic right shift of the \sig{INT32} accumulator by $0$ to $15$ places, rounding toward negative infinity. \\
+2 & \fld{relu} & If set, replace negative values by zero. \\
+3 & \fld{sat} & If set, saturate the value to \sig{INT8} and store one byte; if clear, store the \sig{INT32} value as four bytes. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Quantization convention}
+LibreTPU performs integer arithmetic only. Requantization between layers is the host's responsibility: the host chooses the shift so that the largest result of a layer fits in \sig{INT8}, and it applies any scale factor to the weights before it writes them. The vector unit applies the shift; it does not multiply.
+
+\section{Byte and word order}
+\label{sec:byteorder}
+A memory row of $\pWB$ bits holds $\pWB/8$ bytes. Byte 0 is the least significant byte of the row. A packet flit of 16 bits holds two bytes; the lower byte is bits 7 to 0. On an 8-bit link the first beat of a flit carries bits 7 to 0 and the second beat carries bits 15 to 8.
+
+\section{Requirements}
+\begin{requirements}
+  \item \label{R-fmt-int} Weights and activations shall be \sig{INT8}, products exact in 16 bits, and partial sums \sig{INT32}.
+  \item \label{R-fmt-sat} Accumulators shall saturate at the \sig{INT32} limits and shall set a sticky overflow flag that is cleared at the start of each matrix command.
+  \item \label{R-fmt-vpu} The vector unit shall apply shift, then rectification, then saturation or \sig{INT32} output, as listed in \cref{tab:vpu}.
+  \item \label{R-fmt-order} Byte and flit order shall follow \cref{sec:byteorder}.
+\end{requirements}

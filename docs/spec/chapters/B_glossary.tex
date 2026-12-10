@@ -1,0 +1,20 @@
+\chapter{Glossary}\label{chap:glossary}
+\begin{description}[style=nextline,leftmargin=1.5em,itemsep=2pt]
+  \item[Activation] An input value of a layer, one \sig{INT8} value per contraction row. A vector of activations has $K$ values.
+  \item[Answer] A packet sent back to the host: \cmd{ACK}, \cmd{DATA} or \cmd{STATUS}.
+  \item[Bank] One of the two memories of a tile, $\pRB$ rows of $\pWB$ bits.
+  \item[Block, weight block] The $\pN\times\pN$ weights held by the array at one time.
+  \item[Block pass] Loading one weight block and streaming $B$ activation vectors through it.
+  \item[Flit] 16 bits, the unit of transfer; two 8-bit beats on a link.
+  \item[Host] The controller attached to the mesh; the origin of the routing distances.
+  \item[Mesh] The set of nodes connected by links.
+  \item[Node] One chip: $\pk\times\pk$ tiles, routers and link ports.
+  \item[Packet] Address flit, control flit and up to 31 payload flits.
+  \item[PE] Processing element: one weight, one multiplier, one adder (\cref{sec:pe}).
+  \item[Profile] A set of parameter values with the physical building blocks; \Rone{} is the first.
+  \item[Request] A packet from the host: \cmd{CMD}, \cmd{REGW} or \cmd{REGR}.
+  \item[Retention time] The time a memory cell keeps its value without refresh, $T_{\mathrm{ret}}$.
+  \item[Shard] The $K\times J$ rectangle of a weight matrix that one tile computes with one matrix command.
+  \item[Tile] Array, loader, accumulators, vector unit, memory banks and control (\cref{chap:tile}).
+  \item[Vector] See activation. One vector produces $J$ results.
+\end{description}

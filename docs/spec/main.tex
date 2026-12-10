@@ -1,0 +1,102 @@
+% LibreTPU Specification, Version 1.0 (draft)
+% Build: latexmk -pdf -outdir=build main.tex   (pdflatex, three passes)
+\documentclass[11pt,a4paper,oneside,openany]{report}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[a4paper,margin=25mm,headheight=14pt]{geometry}
+\usepackage[table]{xcolor}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs,tabularx,longtable,array}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,backgrounds,calc}
+\usepackage{caption}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{placeins}
+\usepackage{needspace}
+\usepackage{listings}
+\usepackage{siunitx}
+\usepackage{tocloft}
+\usepackage[hidelinks,bookmarksnumbered,pdftitle={LibreTPU Specification v1.0 (Draft)},pdfauthor={LibreTPU Project}]{hyperref}
+\usepackage[capitalise,noabbrev]{cleveref}
+
+\input{preamble}
+
+\titleformat{\chapter}[display]{\normalfont\huge\bfseries}{\chaptertitlename\ \thechapter}{20pt}{\Huge}
+\titlespacing*{\chapter}{0pt}{-20pt}{40pt}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\itshape LibreTPU Specification v1.0 (Draft)}
+\fancyhead[R]{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\begin{document}
+
+\pagenumbering{alph} % front matter pages: a, b, c ...
+
+\begin{titlepage}
+\centering
+\vspace*{15mm}
+{\Huge\bfseries LibreTPU Specification\par}
+\vspace{4mm}
+{\Large Version 1.0 --- Draft for review\par}
+\vspace{10mm}
+{\large An open-source tensor processing unit architecture with refresh-managed embedded DRAM\par}
+\vspace{6mm}
+{\large Implemented in Chisel on the IHP SG13G2 process through LibrePDK and GNU Highway\par}
+\vfill
+\begin{tabular}{rl}
+\textbf{Status} & Draft for internal and external review \\
+\textbf{Document} & LibreTPU-SPEC-1.0-draft \\
+\textbf{Date} & 10 December 2026 \\
+\textbf{Organization} & LibreTPU Project, LibreSilicon \\
+\textbf{Implementation} & \texttt{designs/libretpuv2} on \texttt{gitlab.libresilicon.com} \\
+\end{tabular}
+\vfill
+\end{titlepage}
+
+\pagenumbering{roman}
+\setcounter{page}{1}
+
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+\input{chapters/00_abstract}
+
+\chapter*{Revision history}
+\addcontentsline{toc}{chapter}{Revision history}
+\begin{tabularx}{\textwidth}{llX}
+\toprule
+\textbf{Version} & \textbf{Date} & \textbf{Change} \\
+\midrule
+1.0-draft & 10 Dec 2026 & First complete draft of the architecture, command set, register map and the R1 realization profile. \\
+\bottomrule
+\end{tabularx}
+
+\tableofcontents
+\cleardoublepage
+
+\pagenumbering{arabic}
+\setcounter{page}{1}
+
+\input{chapters/01_introduction}
+\input{chapters/02_overview}
+\input{chapters/03_formats}
+\input{chapters/04_tile}
+\input{chapters/05_memory}
+\input{chapters/06_noc}
+\input{chapters/07_commands}
+\input{chapters/08_registers}
+\input{chapters/09_physical}
+\input{chapters/10_software}
+\input{chapters/11_status}
+\input{chapters/12_open_items}
+\appendix
+\input{chapters/A_summary}
+\input{chapters/B_glossary}
+
+\end{document}
