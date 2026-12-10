@@ -19,3 +19,7 @@ generated/
 
 # LaTeX build directory of the specification
 docs/spec/build/
+
+# Python
+__pycache__/
+*.pyc
