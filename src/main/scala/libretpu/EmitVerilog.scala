@@ -4,6 +4,7 @@ import _root_.circt.stage.ChiselStage
 import libretpu.common.Params
 import libretpu.compute.{BlockLoader, Pe, SystolicArray, Vpu}
 import libretpu.mem.EdramController
+import libretpu.tile.Tile
 
 /** Emits SystemVerilog into `generated/` for the downstream ASIC/FPGA flows.
   *
@@ -27,5 +28,6 @@ object EmitVerilog extends App {
   ChiselStage.emitSystemVerilogFile(new BlockLoader(Params.R1), args = targetArgs, firtoolOpts = firtoolOpts)
   ChiselStage.emitSystemVerilogFile(new Vpu(Params.R1), args = targetArgs, firtoolOpts = firtoolOpts)
   ChiselStage.emitSystemVerilogFile(new EdramController(Params.R1), args = targetArgs, firtoolOpts = firtoolOpts)
+  ChiselStage.emitSystemVerilogFile(new Tile(Params.R1), args = targetArgs, firtoolOpts = firtoolOpts)
   println("SystemVerilog written to generated/")
 }
