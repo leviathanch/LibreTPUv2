@@ -1,0 +1,21 @@
+# sbt / scala tooling
+target/
+project/target/
+project/project/
+.bsp/
+.bloop/
+.bmetals/
+.metals/
+.scala-build/
+*.log
+
+# ChiselSim workspace (Verilator builds) and emitted RTL
+build/
+generated/
+
+# simulator leftovers
+*.vcd
+*.fst
+
+# LaTeX build directory of the specification
+docs/spec/build/
